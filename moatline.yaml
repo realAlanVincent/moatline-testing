@@ -1,6 +1,5 @@
 # Moatline Zero-Trust Default Policy (Production)
 version: "1"
-fail_closed: true
 
 scanners:
   enabled: true

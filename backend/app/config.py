@@ -36,7 +36,6 @@ def parse_cors_origins(raw: str | None) -> tuple[str, ...]:
 @dataclass(frozen=True)
 class Settings:
     database_url: str
-    groq_api_key: str | None
     config_path: Path | None
     api_key: str | None
     cors_origins: tuple[str, ...]
@@ -56,7 +55,6 @@ def get_settings() -> Settings:
 
     return Settings(
         database_url=(os.getenv("DATABASE_URL") or "").strip() or DEFAULT_DATABASE_URL,
-        groq_api_key=(os.getenv("GROQ_API_KEY") or "").strip() or None,
         config_path=cfg_path,
         api_key=(os.getenv("MOATLINE_API_KEY") or "").strip() or None,
         cors_origins=parse_cors_origins(os.getenv("MOATLINE_CORS_ORIGINS")),
@@ -136,7 +134,6 @@ class SandboxConfig(StrictModel):
 
 class PolicyConfig(StrictModel):
     version: str = "1"
-    fail_closed: bool = True
     scanners: ScannersConfig = Field(default_factory=ScannersConfig)
     tools: ToolsConfig = Field(default_factory=ToolsConfig)
     sql_firewall: SqlFirewallConfig = Field(default_factory=SqlFirewallConfig)

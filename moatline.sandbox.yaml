@@ -1,6 +1,5 @@
 # Moatline Sandbox Demo Policy (Security Lab enabled over `orders`)
 version: "1"
-fail_closed: true
 
 scanners:
   enabled: true

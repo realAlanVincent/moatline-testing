@@ -6,13 +6,12 @@ from collections.abc import Generator
 from typing import Any
 
 from fastapi import Request
-from sqlalchemy import Engine, bindparam, create_engine, inspect, select, text
+from sqlalchemy import Engine, bindparam, create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models import Base, Order
 
 MANAGED_TABLES = ("audit_logs", "approval_requests", "orders")
-LEGACY_AUDIT_COLUMNS = ("schema_version", "shadow_blocked", "target_resource")
 
 DEMO_ORDERS = [
     {"customer_name": "Alice Chen", "item": "Cloud GPU Node (H100)", "amount": 2499.00, "status": "completed"},
@@ -88,25 +87,10 @@ def reset_table_sequences(db: Session, tables: tuple[str, ...] = MANAGED_TABLES)
             db.execute(stmt, {"names": valid})
 
 
-def _drop_legacy_audit_columns(engine: Engine) -> None:
-    """Drop removed v2 columns if upgrading an existing database table."""
-    inspector = inspect(engine)
-    if not inspector.has_table("audit_logs"):
-        return
-    existing = {col["name"] for col in inspector.get_columns("audit_logs")}
-    to_drop = [col for col in LEGACY_AUDIT_COLUMNS if col in existing]
-    if not to_drop:
-        return
-    with engine.begin() as conn:
-        for col in to_drop:
-            conn.execute(text(f"ALTER TABLE audit_logs DROP COLUMN {col}"))
-
-
 def init_db(session_factory: sessionmaker[Session], *, seed_demo_orders: bool = False) -> None:
-    """Create missing tables, drop legacy columns if present, reset empty sequences, and seed demo orders."""
+    """Create missing tables, reset empty sequences, and seed demo orders."""
     with session_factory() as db:
         engine = db.get_bind()
-    _drop_legacy_audit_columns(engine)
     Base.metadata.create_all(bind=engine)
 
     with session_factory() as db:

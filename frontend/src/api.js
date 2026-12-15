@@ -1,5 +1,5 @@
 /*
- * Tiny same-origin fetch wrapper for all Moatline backend API endpoints.
+ * Thin same-origin fetch wrapper for all Moatline backend API endpoints.
  * Imported by App.jsx, ApprovalsPage.jsx, and Demo Lab components.
  */
 
@@ -46,10 +46,6 @@ async function apiFetch(path, options = {}) {
   return res.json();
 }
 
-export function fetchStatus() {
-  return apiFetch("/api/status");
-}
-
 export function fetchDashboard({ decision = "ALL", q = "", approvalStatus = "PENDING" } = {}) {
   const params = new URLSearchParams({ approval_status: approvalStatus || "ALL" });
   if (decision && decision !== "ALL") params.set("decision", decision);
@@ -61,24 +57,8 @@ export function toggleKillSwitch(killed) {
   return apiFetch("/api/kill-switch", { method: "POST", body: JSON.stringify({ killed: Boolean(killed) }) });
 }
 
-export function fetchStats() {
-  return apiFetch("/api/stats");
-}
-
-export function fetchLogs({ limit = 100, decision = "ALL", q = "" } = {}) {
-  const params = new URLSearchParams({ limit: String(limit) });
-  if (decision && decision !== "ALL") params.set("decision", decision);
-  if (q && q.trim()) params.set("q", q.trim());
-  return apiFetch(`/api/logs?${params.toString()}`);
-}
-
 export function verifyAuditChain() {
   return apiFetch("/api/audit/verify");
-}
-
-export function fetchApprovals(status = "ALL") {
-  const suffix = status && status !== "ALL" ? `?status=${encodeURIComponent(status)}` : "";
-  return apiFetch(`/api/approvals${suffix}`);
 }
 
 export function approveRequest(id, note = "") {
@@ -91,10 +71,6 @@ export function denyRequest(id, note = "") {
 
 export function evaluateToolCall(payload) {
   return apiFetch("/v1/evaluate", { method: "POST", body: JSON.stringify(payload) });
-}
-
-export function scanToolOutput(payload) {
-  return apiFetch("/v1/scan-output", { method: "POST", body: JSON.stringify(payload) });
 }
 
 export function seedSandbox() {
