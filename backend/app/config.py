@@ -1,5 +1,5 @@
-"""Loads runtime environment settings and validates YAML policy files.
-Called at startup by main.py, db.py, auth.py, and policy tests."""
+"""Loads runtime environment settings and validates the moatline.yaml policy file.
+Called at startup by main.py, auth.py, and unit tests."""
 
 import os
 import re
@@ -22,14 +22,12 @@ _ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-(.*?))?\}")
 
 
 class PolicyLoadError(ValueError):
-    """Raised when policy YAML cannot be parsed or validated."""
+    """Raised when moatline.yaml cannot be parsed or fails validation."""
 
 
 def parse_cors_origins(raw: str | None) -> tuple[str, ...]:
-    """Parse comma-separated CORS origins, falling back to local Vite defaults."""
-    if not raw or not raw.strip():
-        return DEFAULT_CORS_ORIGINS
-    origins = [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+    """Split comma-separated CORS origins, falling back to local Vite dev origins."""
+    origins = [item.strip().rstrip("/") for item in (raw or "").split(",") if item.strip()]
     return tuple(dict.fromkeys(origins)) or DEFAULT_CORS_ORIGINS
 
 
@@ -43,19 +41,13 @@ class Settings:
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Load environment variables lazily (safe to clear in tests)."""
+    """Read DATABASE_URL, MOATLINE_CONFIG, MOATLINE_API_KEY, and CORS settings from env."""
     repo_root = Path(__file__).resolve().parent.parent.parent
     raw_cfg = (os.getenv("MOATLINE_CONFIG") or "").strip()
-    if raw_cfg:
-        candidate = Path(raw_cfg)
-        if candidate.exists():
-            cfg_path = candidate
-        elif not candidate.is_absolute() and (repo_root / candidate).exists():
-            cfg_path = repo_root / candidate
-        else:
-            default_yaml = repo_root / "moatline.yaml"
-            cfg_path = default_yaml if default_yaml.exists() else candidate
-    else:
+    cfg_path = Path(raw_cfg) if raw_cfg else (repo_root / "moatline.yaml")
+    if not cfg_path.is_absolute() and not cfg_path.exists() and (repo_root / cfg_path).exists():
+        cfg_path = repo_root / cfg_path
+    if not cfg_path.exists():
         default_yaml = repo_root / "moatline.yaml"
         cfg_path = default_yaml if default_yaml.exists() else None
 
@@ -68,22 +60,22 @@ def get_settings() -> Settings:
 
 
 def reset_settings_cache() -> None:
-    """Clear cached settings so tests can override environment variables."""
+    """Clear cached settings so tests can change env vars."""
     get_settings.cache_clear()
 
 
-class StrictModel(BaseModel):
+class _StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class ScannersConfig(StrictModel):
+class ScannersConfig(_StrictModel):
     enabled: bool = True
     scan_input: bool = True
     scan_output: bool = True
     disabled_rules: list[str] = Field(default_factory=list)
 
 
-class SqlFirewallConfig(StrictModel):
+class SqlFirewallConfig(_StrictModel):
     enabled: bool = True
     dialect: str = "postgres"
     allow_multi_statement: bool = False
@@ -109,24 +101,24 @@ class SqlFirewallConfig(StrictModel):
         return [item.strip().lower() for item in value if item.strip()]
 
 
-class ToolRuleConfig(StrictModel):
+class ToolRuleConfig(_StrictModel):
     action: Literal["allow", "deny", "require_approval"] = "allow"
     validators: list[Literal["sql_firewall"]] = Field(default_factory=list)
     sql_argument: str | None = None
     sql_arguments: list[str] = Field(default_factory=lambda: ["sql", "query"])
 
 
-class ToolsConfig(StrictModel):
+class ToolsConfig(_StrictModel):
     default_action: Literal["allow", "deny", "require_approval"] = "deny"
     rules: dict[str, ToolRuleConfig] = Field(default_factory=dict)
 
 
-class ApprovalsConfig(StrictModel):
+class ApprovalsConfig(_StrictModel):
     enabled: bool = True
     intercept_rules: list[str] = Field(default_factory=lambda: ["TOOL_REQUIRE_APPROVAL"])
 
 
-class SandboxConfig(StrictModel):
+class SandboxConfig(_StrictModel):
     groq_api_key: str | None = None
     database_url: str | None = None
     model: str = "openai/gpt-oss-120b"
@@ -137,7 +129,7 @@ class SandboxConfig(StrictModel):
         return value.strip() or None if isinstance(value, str) else value
 
 
-class PolicyConfig(StrictModel):
+class PolicyConfig(_StrictModel):
     version: str = "1"
     scanners: ScannersConfig = Field(default_factory=ScannersConfig)
     tools: ToolsConfig = Field(default_factory=ToolsConfig)
@@ -146,45 +138,28 @@ class PolicyConfig(StrictModel):
     sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
 
 
-def _interpolate(node: Any, env: Mapping[str, str], *, allow_missing: bool = False) -> Any:
-    if isinstance(node, dict):
-        return {k: _interpolate(v, env, allow_missing=allow_missing or k == "sandbox") for k, v in node.items()}
-    if isinstance(node, list):
-        return [_interpolate(item, env, allow_missing=allow_missing) for item in node]
-    if not isinstance(node, str):
-        return node
-
+def _expand_env(yaml_text: str, env: Mapping[str, str]) -> str:
     def _replace(match: re.Match[str]) -> str:
         name, default = match.groups()
-        val = env.get(name)
-        if val is not None and val.strip():
-            return val.strip()
-        if default is not None:
-            return default
-        if allow_missing:
-            return ""
-        raise PolicyLoadError(f"Missing required environment variable '{name}' in policy YAML")
+        val = env.get(name, "").strip()
+        return val or (default if default is not None else "")
 
-    return _ENV_PATTERN.sub(_replace, node)
+    return _ENV_PATTERN.sub(_replace, yaml_text)
 
 
 def load_policy_from_str(yaml_content: str, *, env: Mapping[str, str] | None = None) -> PolicyConfig:
-    """Parse YAML policy content, expand ${ENV_VAR} placeholders, and validate schema."""
+    """Parse YAML policy content, substitute ${VAR:-default} placeholders, and validate schema."""
+    expanded = _expand_env(yaml_content, os.environ if env is None else env)
     try:
-        raw = yaml.safe_load(yaml_content)
-    except yaml.YAMLError as exc:
-        raise PolicyLoadError(f"Invalid YAML syntax: {exc}") from exc
-    if not isinstance(raw, dict):
-        raise PolicyLoadError("Policy YAML root must be a non-empty mapping")
-
-    expanded = _interpolate(raw, os.environ if env is None else env)
-    try:
-        return PolicyConfig.model_validate(expanded)
-    except ValidationError as exc:
+        raw: Any = yaml.safe_load(expanded)
+        if not isinstance(raw, dict):
+            raise PolicyLoadError("Policy YAML root must be a mapping")
+        return PolicyConfig.model_validate(raw)
+    except (yaml.YAMLError, ValidationError) as exc:
         raise PolicyLoadError(f"Invalid policy configuration: {exc}") from exc
 
 
 def load_policy(path: str | Path | None = None, *, env: Mapping[str, str] | None = None) -> PolicyConfig:
-    """Load and validate a Moatline YAML policy file."""
+    """Read and validate a Moatline YAML policy file."""
     target = Path(path) if path is not None else (get_settings().config_path or Path("moatline.yaml"))
     return load_policy_from_str(target.read_text(encoding="utf-8"), env=env)

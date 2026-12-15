@@ -35,10 +35,7 @@ def _deny(rule: str, reason: str) -> SqlResult:
 
 
 def _op_name(node: exp.Expression) -> str | None:
-    for node_type, label in _OPERATION_MAP:
-        if isinstance(node, node_type):
-            return label
-    return None
+    return next((label for cls, label in _OPERATION_MAP if isinstance(node, cls)), None)
 
 
 def _matches_any(candidates: list[str], patterns: list[str]) -> bool:
@@ -57,16 +54,13 @@ def _check_operations(ast: exp.Expression, cfg: SqlFirewallConfig) -> SqlResult 
         if sel.args.get("into") is not None:
             return _deny("SQL_SELECT_INTO_FORBIDDEN", "SELECT INTO statements are forbidden")
 
-    # Step 2b: Walk sub-nodes to catch writable CTEs and nested mutations (e.g. WITH d AS (DELETE...)).
+    # Step 2b: Walk child nodes to catch writable CTEs (e.g. WITH d AS (DELETE...)) and nested writes.
     for node in ast.walk():
         if node is ast or not isinstance(node, _MUTATION_NODES):
             continue
         node_name = type(node).__name__.upper()
-        parent = node.parent
-        while parent is not None:
-            if isinstance(parent, exp.CTE) and not cfg.allow_writable_cte:
-                return _deny(f"SQL_WRITABLE_CTE_{node_name}", f"Writable CTE '{type(node).__name__}' is forbidden")
-            parent = parent.parent
+        if not cfg.allow_writable_cte and node.find_ancestor(exp.CTE) is not None:
+            return _deny(f"SQL_WRITABLE_CTE_{node_name}", f"Writable CTE '{type(node).__name__}' is forbidden")
         nested_op = _op_name(node)
         if nested_op is None or nested_op not in cfg.allowed_operations:
             return _deny(f"SQL_FORBIDDEN_NODE_{node_name}", f"Nested SQL node '{type(node).__name__}' is forbidden")
@@ -75,41 +69,22 @@ def _check_operations(ast: exp.Expression, cfg: SqlFirewallConfig) -> SqlResult 
 
 def _check_functions(ast: exp.Expression, cfg: SqlFirewallConfig) -> SqlResult | None:
     # Step 3: Reject dangerous SQL functions such as pg_sleep(), dblink(), lo_import().
-    if not cfg.blocked_functions:
-        return None
-    for node in ast.walk():
-        if not isinstance(node, exp.Func):
-            continue
-        names: list[str] = []
-        if isinstance(node, exp.Anonymous):
-            if node.name:
-                names.append(node.name.strip().lower())
-        else:
-            if node.sql_name():
-                names.append(node.sql_name().strip().lower())
-            rendered = node.sql(dialect=cfg.dialect).split("(", 1)[0].strip().lower()
-            if rendered:
-                names.append(rendered)
-        if isinstance(node.parent, exp.Dot) and node.parent.expression is node:
-            prefix = (node.parent.this.name or "").strip().lower()
-            if prefix:
-                names.extend(f"{prefix}.{n}" for n in list(names))
-        if _matches_any(names, cfg.blocked_functions):
-            suffix = (names[0] if names else type(node).__name__).upper().replace(".", "_")
-            return _deny(f"SQL_FORBIDDEN_FUNC_{suffix}", f"SQL function '{names[0]}' is blocked by policy")
+    for node in ast.find_all(exp.Func):
+        name = (node.name if isinstance(node, exp.Anonymous) else node.sql_name() or "").strip().lower()
+        if not name:
+            name = node.sql(dialect=cfg.dialect).split("(", 1)[0].strip().lower()
+        if _matches_any([name], cfg.blocked_functions):
+            return _deny(f"SQL_FORBIDDEN_FUNC_{name.upper()}", f"SQL function '{name}' is blocked by policy")
     return None
 
 
 def _check_tables(ast: exp.Expression, cfg: SqlFirewallConfig) -> SqlResult | None:
-    # Step 4: Inspect every table reference, skipping local CTE aliases.
+    # Step 4: Check every referenced table against blocked_tables and allowed_tables (skipping CTE names).
     cte_names = {c.alias_or_name.strip().lower() for c in ast.find_all(exp.CTE) if c.alias_or_name}
     for tbl in ast.find_all(exp.Table):
-        catalog = (tbl.catalog or "").strip().lower()
-        schema = (tbl.db or "").strip().lower()
-        name = (tbl.name or "").strip().lower()
+        catalog, schema, name = (tbl.catalog or "").lower(), (tbl.db or "").lower(), (tbl.name or "").lower()
         if not catalog and not schema and name in cte_names:
             continue
-
         full_name = f"{schema}.{name}" if schema else name
         if catalog:
             return _deny(f"SQL_FORBIDDEN_CATALOG_{catalog.upper()}", f"SQL catalog '{catalog}' is forbidden")
@@ -117,18 +92,13 @@ def _check_tables(ast: exp.Expression, cfg: SqlFirewallConfig) -> SqlResult | No
             return _deny(f"SQL_BLOCKED_TABLE_{name.upper() or 'UNKNOWN'}", f"Table '{full_name}' is blocked by policy")
         if schema and schema not in cfg.allowed_schemas:
             return _deny(f"SQL_FORBIDDEN_SCHEMA_{schema.upper()}", f"Schema '{schema}' is not allowlisted")
-
-        allowed = any(
-            fnmatchcase(full_name if "." in pat else name, pat)
-            for pat in cfg.allowed_tables
-        )
-        if not allowed:
+        if not any(fnmatchcase(full_name if "." in pat else name, pat) for pat in cfg.allowed_tables):
             return _deny(f"SQL_FORBIDDEN_TABLE_{name.upper() or 'UNKNOWN'}", f"Table '{full_name}' is not in allowed_tables")
     return None
 
 
 def _check_and_apply_limit(ast: exp.Expression, cfg: SqlFirewallConfig) -> tuple[SqlResult | None, exp.Expression]:
-    # Step 5: Enforce max_limit on LIMIT/FETCH clauses and inject a safe default LIMIT if omitted.
+    # Step 5: Enforce max_limit on LIMIT/FETCH clauses and add a default LIMIT if omitted.
     if not isinstance(ast, exp.Query) or cfg.max_limit is None:
         return None, ast
     for node in ast.find_all(exp.Limit, exp.Fetch):
@@ -144,14 +114,14 @@ def _check_and_apply_limit(ast: exp.Expression, cfg: SqlFirewallConfig) -> tuple
 
 
 def validate_sql(sql: str, config: SqlFirewallConfig | None = None) -> SqlResult:
-    """Validate and normalize a SQL string against the AST firewall policy."""
+    """Parse SQL into an AST and run Steps 1-5 to allow or block it."""
     cfg = config or SqlFirewallConfig()
     if not cfg.enabled:
         return SqlResult(allowed=True, reason="SQL firewall disabled", normalized_sql=sql)
     if not sql or not sql.strip():
         return _deny("SQL_EMPTY", "SQL query is empty")
 
-    # Step 1: Parse SQL into an AST and block multi-statement payloads.
+    # Step 1: Parse SQL into an AST and block stacked multi-statement payloads.
     try:
         statements = [s for s in sqlglot.parse(sql, read=cfg.dialect) if s is not None]
     except sqlglot.errors.ParseError as exc:
@@ -163,9 +133,9 @@ def validate_sql(sql: str, config: SqlFirewallConfig | None = None) -> SqlResult
 
     normalized: list[str] = []
     for stmt in statements:
-        for check in (_check_operations(stmt, cfg), _check_functions(stmt, cfg), _check_tables(stmt, cfg)):
-            if check is not None:
-                return check
+        for err in (_check_operations(stmt, cfg), _check_functions(stmt, cfg), _check_tables(stmt, cfg)):
+            if err is not None:
+                return err
         limit_err, safe_stmt = _check_and_apply_limit(stmt, cfg)
         if limit_err is not None:
             return limit_err

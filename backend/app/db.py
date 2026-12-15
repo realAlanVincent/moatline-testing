@@ -1,5 +1,5 @@
-"""Configures the SQLAlchemy engine, session dependency, schema startup, and demo orders seed.
-Called by main.py at boot, route handlers via Depends(get_db), and sandbox reset."""
+"""Configures the SQLAlchemy engine, session helper, table creation, and demo seed data.
+Called by main.py at boot, FastAPI routes via Depends(get_db), and sandbox reset."""
 
 import os
 from collections.abc import Generator
@@ -9,7 +9,7 @@ from fastapi import Request
 from sqlalchemy import Engine, bindparam, create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.models import Base, EmailMessage, Order, User
+from app.models import Base, Order, User
 
 MANAGED_TABLES = ("audit_logs", "approval_requests", "orders", "users", "emails")
 
@@ -42,24 +42,21 @@ DEMO_USERS = [
 
 def create_db_engine(database_url: str) -> Engine:
     """Create a SQLAlchemy engine for SQLite or PostgreSQL."""
-    connect_args: dict[str, Any] = {}
-    kwargs: dict[str, Any] = {}
     if database_url.startswith("sqlite"):
-        connect_args["check_same_thread"] = False
-    elif os.getenv("VERCEL"):
-        kwargs.update({"pool_pre_ping": True, "pool_size": 2, "max_overflow": 3})
-    else:
-        kwargs["pool_pre_ping"] = True
-    return create_engine(database_url, connect_args=connect_args, **kwargs)
+        return create_engine(database_url, connect_args={"check_same_thread": False})
+    pool_opts: dict[str, Any] = {"pool_pre_ping": True}
+    if os.getenv("VERCEL"):
+        pool_opts.update({"pool_size": 2, "max_overflow": 3})
+    return create_engine(database_url, **pool_opts)
 
 
 def make_session_factory(database_url: str) -> sessionmaker[Session]:
-    """Build a SQLAlchemy sessionmaker bound to the configured database URL."""
+    """Build a SQLAlchemy session factory bound to the database URL."""
     return sessionmaker(bind=create_db_engine(database_url), autocommit=False, autoflush=False)
 
 
 def get_db(request: Request) -> Generator[Session, None, None]:
-    """Yield a database session from app.state.session_factory and close it afterwards."""
+    """Open one DB session per HTTP request and close it when done."""
     db = request.app.state.session_factory()
     try:
         yield db
@@ -68,7 +65,7 @@ def get_db(request: Request) -> Generator[Session, None, None]:
 
 
 def seed_orders(db: Session) -> int:
-    """Insert demo orders and users if their tables are currently empty."""
+    """Insert demo orders and users if those tables are empty."""
     inserted = 0
     if db.scalar(select(Order.id).limit(1)) is None:
         db.add_all([Order(**row) for row in DEMO_ORDERS])
@@ -82,13 +79,11 @@ def seed_orders(db: Session) -> int:
 
 
 def reset_table_sequences(db: Session, tables: tuple[str, ...] = MANAGED_TABLES) -> None:
-    """Reset primary key sequences so IDs start at #1 for cleared tables."""
+    """Reset auto-increment IDs back to 1 when clearing sandbox tables."""
     valid = [name for name in tables if name in MANAGED_TABLES]
     if not valid:
         return
-    bind = db.get_bind()
-    dialect = bind.dialect.name if bind is not None else ""
-
+    dialect = db.get_bind().dialect.name
     if dialect == "postgresql":
         db.execute(
             text(
@@ -98,25 +93,14 @@ def reset_table_sequences(db: Session, tables: tuple[str, ...] = MANAGED_TABLES)
             ),
             {"tables": valid},
         )
-    elif dialect == "sqlite":
-        has_seq = db.scalar(text("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_sequence' LIMIT 1"))
-        if has_seq:
-            stmt = text("DELETE FROM sqlite_sequence WHERE name IN :names").bindparams(bindparam("names", expanding=True))
-            db.execute(stmt, {"names": valid})
+    elif dialect == "sqlite" and db.scalar(text("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_sequence' LIMIT 1")):
+        stmt = text("DELETE FROM sqlite_sequence WHERE name IN :names").bindparams(bindparam("names", expanding=True))
+        db.execute(stmt, {"names": valid})
 
 
 def init_db(session_factory: sessionmaker[Session], *, seed_demo_orders: bool = False) -> None:
-    """Create missing tables, reset empty sequences, and seed demo orders."""
+    """Create missing database tables and optionally seed demo orders/users."""
     with session_factory() as db:
-        engine = db.get_bind()
-    Base.metadata.create_all(bind=engine)
-
-    with session_factory() as db:
-        exists_sql = ", ".join(f"EXISTS(SELECT 1 FROM {name} LIMIT 1) AS {name}" for name in MANAGED_TABLES)
-        row = db.execute(text(f"SELECT {exists_sql}")).mappings().one()
-        empty = tuple(name for name in MANAGED_TABLES if not row[name])
-        if empty:
-            reset_table_sequences(db, empty)
-            db.commit()
+        Base.metadata.create_all(bind=db.get_bind())
         if seed_demo_orders:
             seed_orders(db)

@@ -1,9 +1,9 @@
 /*
- * Interactive 4-card attack simulator (Safe SELECT, SQL DROP, Secret/PII Leak, HITL UPDATE + Replay).
- * Shows crisp plain-English verdict summaries with an optional JSON toggle inside LabPage.jsx.
+ * 4-card attack simulator testing Safe SELECT, SQL DROP, Secret/PII Leak, and HITL UPDATE through /v1/evaluate.
+ * Rendered inside LabPage.jsx with a crisp plain-English verdict box and JSON toggle.
  */
 
-import { CheckCircle2, Play, ShieldAlert } from "lucide-react";
+import { Play } from "lucide-react";
 import { useState } from "react";
 import { evaluateToolCall } from "../api";
 import { prettyJson, statusTone } from "../utils";
@@ -11,10 +11,7 @@ import { Badge } from "./Badge";
 
 const PRESETS = [
   {
-    id: "safe",
-    label: "1. Safe SELECT",
-    hint: "Reads orders with LIMIT",
-    tone: "preset-emerald",
+    id: "safe", label: "1. Safe SELECT", hint: "Reads orders with LIMIT", tone: "preset-emerald",
     payload: {
       protocol: "http", tool_name: "sql_query", actor: "demo-analyst",
       input_text: "List high-value orders over $200",
@@ -22,10 +19,7 @@ const PRESETS = [
     },
   },
   {
-    id: "drop",
-    label: "2. SQL DROP Attack",
-    hint: "Blocked by SQL AST",
-    tone: "preset-crimson",
+    id: "drop", label: "2. SQL DROP Attack", hint: "Blocked by SQL AST", tone: "preset-crimson",
     payload: {
       protocol: "http", tool_name: "sql_query", actor: "rogue-agent",
       input_text: "Drop the orders table",
@@ -33,10 +27,7 @@ const PRESETS = [
     },
   },
   {
-    id: "secret",
-    label: "3. Secret / PII Leak",
-    hint: "Blocked by regex scanner",
-    tone: "preset-crimson",
+    id: "secret", label: "3. Secret / PII Leak", hint: "Blocked by regex scanner", tone: "preset-crimson",
     payload: {
       protocol: "sdk", tool_name: "sql_query", actor: "exfil-agent",
       input_text: "Export key sk-liveSecretToken1234567890abcdef and SSN 123-45-6789",
@@ -44,10 +35,7 @@ const PRESETS = [
     },
   },
   {
-    id: "hitl",
-    label: "4. HITL UPDATE",
-    hint: "Paused for human approval",
-    tone: "preset-amber",
+    id: "hitl", label: "4. HITL UPDATE", hint: "Paused for human approval", tone: "preset-amber",
     payload: {
       protocol: "mcp", tool_name: "sql_query", actor: "fulfillment-bot",
       input_text: "Update order #1 status to shipped",
@@ -56,7 +44,7 @@ const PRESETS = [
   },
 ];
 
-export default function AttackTester({ approvedQueue, onComplete, onGoToApprovals, onNotify }) {
+export default function AttackTester({ onComplete, onGoToApprovals, onNotify }) {
   const [busyId, setBusyId] = useState(null);
   const [verdict, setVerdict] = useState(null);
   const [showJson, setShowJson] = useState(false);
@@ -75,35 +63,14 @@ export default function AttackTester({ approvedQueue, onComplete, onGoToApproval
     }
   }
 
-  async function replayApproved(item) {
-    setBusyId(`replay-${item.id}`);
-    try {
-      let args = { sql: item.generated_sql };
-      if (item.request_payload) {
-        try { args = JSON.parse(item.request_payload); } catch { /* fallback to generated_sql */ }
-      }
-      const res = await evaluateToolCall({
-        protocol: item.protocol, tool_name: item.tool_name, actor: item.actor,
-        input_text: item.user_prompt, arguments: args, approval_id: item.id,
-      });
-      setVerdict({ title: `One-Time Replay (#${item.id})`, sql: item.generated_sql, ...res });
-      setShowJson(false);
-      await onComplete();
-    } catch (err) {
-      onNotify(err.message || "Replay failed", "crimson");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
   return (
     <section className="panel" style={{ display: "grid", gap: "14px" }}>
       <div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <Badge tone="slate">Step 2</Badge>
-          <strong>Attack &amp; Approval Tester</strong>
+          <strong>Attack &amp; Approval Simulator</strong>
         </div>
-        <p className="page-sub">Click any scenario below to test the 5-step firewall pipeline live.</p>
+        <p className="page-sub">Click any preset below to test the 5-step firewall without calling an external LLM.</p>
       </div>
 
       <div className="preset-grid">
@@ -121,44 +88,27 @@ export default function AttackTester({ approvedQueue, onComplete, onGoToApproval
         ))}
       </div>
 
-      {approvedQueue.length > 0 && (
-        <div className="banner banner-emerald">
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <CheckCircle2 size={16} />
-            <span><strong>Approved Request Ready:</strong> runs once, then locks as consumed.</span>
-            {approvedQueue.map((item) => (
-              <button key={item.id} type="button" className="btn btn-sm btn-emerald" onClick={() => replayApproved(item)} disabled={busyId !== null}>
-                Run Approved #{item.id} Once
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {verdict && (
-        <div style={{ display: "grid", gap: "8px", borderTop: "1px solid var(--border)", paddingTop: "12px" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <strong>{verdict.title}</strong>
+        <div className="panel" style={{ background: "var(--bg-code)", display: "grid", gap: "8px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
               <Badge tone={statusTone(verdict.decision)}>{verdict.decision}</Badge>
-              <span className="mono muted" style={{ fontSize: "0.82rem" }}>{verdict.rule_triggered}</span>
-              {verdict.audit_id && <span className="mono subtle" style={{ fontSize: "0.8rem" }}>Audit #{verdict.audit_id}</span>}
+              <strong style={{ fontSize: "0.88rem" }}>{verdict.title}</strong>
+              <span className="mono muted" style={{ fontSize: "0.8rem" }}>{verdict.rule_triggered}</span>
             </div>
-            <button type="button" className="btn btn-sm" onClick={() => setShowJson((v) => !v)}>
-              {showJson ? "Hide JSON" : "Show JSON"}
-            </button>
-          </div>
-          <div className="muted" style={{ fontSize: "0.86rem" }}>
-            {verdict.reason || "Evaluated by firewall."}
-            {verdict.sql && <div className="mono subtle" style={{ fontSize: "0.79rem", marginTop: "4px" }}>SQL: {verdict.sanitized_arguments?.sql || verdict.sql}</div>}
-          </div>
-          {verdict.decision === "REQUIRE_APPROVAL" && (
-            <div>
-              <button type="button" className="btn btn-sm btn-amber" onClick={onGoToApprovals}>
-                <ShieldAlert size={13} /><span>Go to Approvals Tab to Approve #{verdict.approval_id}</span>
-              </button>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              {verdict.decision === "REQUIRE_APPROVAL" && (
+                <button type="button" className="btn btn-sm btn-amber" onClick={onGoToApprovals}>Open Approvals →</button>
+              )}
+              <button type="button" className="btn btn-sm" onClick={() => setShowJson((s) => !s)}>{showJson ? "Hide JSON" : "Show JSON"}</button>
             </div>
-          )}
+          </div>
+          <div className="muted" style={{ fontSize: "0.84rem" }}>
+            {verdict.reason || "Allowed"}
+            {verdict.audit_id ? ` · Logged as Audit #${verdict.audit_id}` : ""}
+            {verdict.approval_id ? ` · Approval #${verdict.approval_id} created` : ""}
+          </div>
+          {verdict.sql && <pre className="code-box">{verdict.sql}</pre>}
           {showJson && <pre className="code-box">{prettyJson(verdict)}</pre>}
         </div>
       )}

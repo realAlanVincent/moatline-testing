@@ -1,5 +1,5 @@
 /*
- * Root React component orchestrating the 5-tab layout, API loading, toast alerts, and audit modal.
+ * Root React component coordinating the 5-tab console, API calls, dark/light theme, and toasts.
  * Mounted by main.jsx and connects TopBar, Sidebar, Pages, and LogModal.
  */
 
@@ -28,7 +28,6 @@ export default function App() {
   const [stats, setStats] = useState(null);
   const [logs, setLogs] = useState([]);
   const [approvals, setApprovals] = useState([]);
-  const [approvedQueue, setApprovedQueue] = useState([]);
   const [chainResult, setChainResult] = useState(null);
   const [sandboxData, setSandboxData] = useState(null);
   const [selectedLog, setSelectedLog] = useState(null);
@@ -42,116 +41,94 @@ export default function App() {
     window.setTimeout(() => setToast(null), 3000);
   }, []);
 
-  const fetchAllData = useCallback(async () => {
+  const refreshAll = useCallback(async () => {
+    setBusy((b) => ({ ...b, load: true }));
     try {
       const data = await fetchDashboard({ decision: filters.decision, q: filters.q, approvalStatus: approvalFilter });
-      return { ok: true, data };
-    } catch {
-      return { ok: false, data: null };
-    }
-  }, [filters, approvalFilter]);
-
-  const applyData = useCallback(({ ok, data }) => {
-    if (!ok || !data) {
-      setStatus({ status: "offline", killed: false, auth_required: false });
-    } else {
       setStatus(data.status);
       setStats(data.stats);
       setLogs(data.logs);
       setApprovals(data.approvals);
-      setApprovedQueue(data.approved_queue);
       setChainResult(data.chain);
+      if (activeTab === "database") setSandboxData(await fetchSandboxData());
+    } catch (err) {
+      if (err.status === 401) setAuthBanner(err.message);
+      else setStatus({ status: "offline", killed: false, auth_required: false });
+    } finally {
+      setBusy((b) => ({ ...b, load: false }));
     }
-    setBusy((b) => ({ ...b, load: false }));
-  }, []);
-
-  const refreshSandboxData = useCallback(async () => {
-    try { setSandboxData(await fetchSandboxData()); } catch { /* ignore when offline */ }
-  }, []);
-
-  const refreshAll = useCallback(async () => {
-    setBusy((b) => ({ ...b, load: true }));
-    applyData(await fetchAllData());
-    if (activeTab === "database") await refreshSandboxData();
-  }, [fetchAllData, applyData, activeTab, refreshSandboxData]);
-
-  useEffect(() => {
-    if (activeTab !== "database") return undefined;
-    let cancelled = false;
-    fetchSandboxData().then((data) => { if (!cancelled) setSandboxData(data); }).catch(() => { /* ignore when offline */ });
-    return () => { cancelled = true; };
-  }, [activeTab]);
+  }, [filters, approvalFilter, activeTab]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    try { window.localStorage.setItem("moatline_theme", theme); } catch { /* ignore storage error */ }
+    try { window.localStorage.setItem("moatline_theme", theme); } catch { /* ignore */ }
   }, [theme]);
 
   useEffect(() => {
-    let cancelled = false;
-    fetchAllData().then((data) => { if (!cancelled) applyData(data); });
-    return () => { cancelled = true; };
-  }, [fetchAllData, applyData]);
+    let active = true;
+    fetchDashboard({ decision: filters.decision, q: filters.q, approvalStatus: approvalFilter })
+      .then((data) => {
+        if (!active) return;
+        setStatus(data.status); setStats(data.stats); setLogs(data.logs);
+        setApprovals(data.approvals); setChainResult(data.chain);
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err.status === 401) setAuthBanner(err.message);
+        else setStatus({ status: "offline", killed: false, auth_required: false });
+      })
+      .finally(() => { if (active) setBusy((b) => ({ ...b, load: false })); });
+    return () => { active = false; };
+  }, [filters, approvalFilter]);
+
+  useEffect(() => {
+    if (activeTab !== "database") return undefined;
+    let active = true;
+    fetchSandboxData().then((d) => { if (active) setSandboxData(d); }).catch(() => {});
+    return () => { active = false; };
+  }, [activeTab]);
 
   useEffect(() => {
     if (status?.status !== "offline") return undefined;
-    const timer = window.setInterval(() => { refreshAll(); }, 2000);
+    const timer = window.setInterval(refreshAll, 2000);
     return () => window.clearInterval(timer);
   }, [status?.status, refreshAll]);
 
-  useEffect(() => {
-    const onAuth = (e) => setAuthBanner(e.detail?.detail || "Invalid or missing X-API-Key");
-    window.addEventListener("moatline:auth-required", onAuth);
-    return () => window.removeEventListener("moatline:auth-required", onAuth);
-  }, []);
-
-  async function handleVerifyChain() {
-    setBusy((b) => ({ ...b, verify: true }));
+  async function runAction(key, fn, onSuccess) {
+    setBusy((b) => ({ ...b, [key]: true }));
     try {
-      const res = await verifyAuditChain();
-      setChainResult(res);
-      const tampered = res.tampered_ids?.length ? res.tampered_ids.map((id) => `#${id}`).join(", ") : `#${res.broken_id}`;
-      notify(res.valid ? `Chain intact (${res.total_logs} rows)` : `Tamper detected at ${tampered}`, res.valid ? "emerald" : "crimson");
+      const res = await fn();
+      onSuccess?.(res);
     } catch (err) {
-      notify(err.message || "Chain verification failed", "crimson");
+      if (err.status === 401) setAuthBanner(err.message);
+      notify(err.message || `Action failed`, "crimson");
     } finally {
-      setBusy((b) => ({ ...b, verify: false }));
+      setBusy((b) => ({ ...b, [key]: false }));
     }
   }
 
-  async function handleToggleKillSwitch(nextKilled) {
-    setBusy((b) => ({ ...b, kill: true }));
-    try {
-      const updated = await toggleKillSwitch(nextKilled);
-      setStatus(updated);
-      notify(updated.killed ? "Global Kill Switch ENGAGED" : "Global Kill Switch DISENGAGED", updated.killed ? "crimson" : "emerald");
-      await refreshAll();
-    } catch (err) {
-      notify(err.message || "Failed to update kill switch", "crimson");
-    } finally {
-      setBusy((b) => ({ ...b, kill: false }));
-    }
-  }
+  const handleVerifyChain = () => runAction("verify", verifyAuditChain, (res) => {
+    setChainResult(res);
+    const ids = res.tampered_ids?.length ? res.tampered_ids.map((id) => `#${id}`).join(", ") : `#${res.broken_id}`;
+    notify(res.valid ? `Chain intact (${res.total_logs} rows)` : `Tamper detected at ${ids}`, res.valid ? "emerald" : "crimson");
+  });
 
-  async function runSandboxAction(kind) {
-    setBusy((b) => ({ ...b, [kind]: true }));
-    try {
-      if (kind === "seed") {
-        const res = await seedSandbox();
-        await refreshAll();
-        notify(`Seeded ${res.seeded_count} events (${res.pending_approvals_created} pending HITL)`, "emerald");
-      } else {
-        await resetSandbox();
-        setSelectedLog(null);
-        await refreshAll();
-        notify("Sandbox database reset cleanly", "emerald");
-      }
-    } catch (err) {
-      notify(err.message || `Sandbox ${kind} failed`, "crimson");
-    } finally {
-      setBusy((b) => ({ ...b, [kind]: false }));
-    }
-  }
+  const handleToggleKillSwitch = (next) => runAction("kill", () => toggleKillSwitch(next), async (updated) => {
+    setStatus(updated);
+    notify(updated.killed ? "Global Kill Switch ENGAGED" : "Global Kill Switch DISENGAGED", updated.killed ? "crimson" : "emerald");
+    await refreshAll();
+  });
+
+  const handleSeed = () => runAction("seed", seedSandbox, async (res) => {
+    await refreshAll();
+    notify(`Seeded ${res.seeded_count} events (${res.pending_approvals_created} pending HITL)`, "emerald");
+  });
+
+  const handleReset = () => runAction("reset", resetSandbox, async () => {
+    setSelectedLog(null);
+    await refreshAll();
+    notify("Sandbox database reset cleanly", "emerald");
+  });
 
   function handleSaveApiKey(nextKey) {
     const saved = setStoredApiKey(nextKey);
@@ -193,7 +170,7 @@ export default function App() {
           {activeTab === "approvals" && <ApprovalsPage approvals={approvals} statusFilter={approvalFilter} onChangeFilter={setApprovalFilter} loading={busy.load} onRefresh={refreshAll} onNotify={notify} />}
           {activeTab === "audit" && <AuditLogPage logs={logs} loading={busy.load} filters={filters} onChangeFilters={setFilters} chainResult={chainResult} verifying={busy.verify} onRefresh={refreshAll} onVerifyChain={handleVerifyChain} onSelectLog={setSelectedLog} />}
           {activeTab === "database" && <DatabasePage data={sandboxData} loading={busy.load} onRefresh={refreshAll} onGoToLab={() => setActiveTab("lab")} />}
-          {activeTab === "lab" && <LabPage stats={stats} chainResult={chainResult} recentLogs={logs} approvedQueue={approvedQueue} seeding={busy.seed} resetting={busy.reset} onSeed={() => runSandboxAction("seed")} onReset={() => runSandboxAction("reset")} onRefresh={refreshAll} onNavigate={setActiveTab} onNotify={notify} />}
+          {activeTab === "lab" && <LabPage stats={stats} chainResult={chainResult} recentLogs={logs} seeding={busy.seed} resetting={busy.reset} onSeed={handleSeed} onReset={handleReset} onRefresh={refreshAll} onNavigate={setActiveTab} onNotify={notify} />}
         </main>
       </div>
       <LogModal entry={selectedLog} chainResult={chainResult} onClose={() => setSelectedLog(null)} />

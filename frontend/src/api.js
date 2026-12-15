@@ -1,27 +1,21 @@
 /*
- * Thin same-origin fetch wrapper for all Moatline backend API endpoints.
+ * Thin same-origin fetch wrapper for all Moatline backend endpoints.
  * Imported by App.jsx, ApprovalsPage.jsx, and Demo Lab components.
  */
 
-const API_KEY_STORAGE = "moatline_api_key";
+const KEY_STORAGE = "moatline_api_key";
 
 export function getStoredApiKey() {
-  try {
-    return window.sessionStorage.getItem(API_KEY_STORAGE) || "";
-  } catch {
-    return "";
-  }
+  try { return window.sessionStorage.getItem(KEY_STORAGE) || ""; } catch { return ""; }
 }
 
 export function setStoredApiKey(value) {
+  const clean = (value || "").trim();
   try {
-    const clean = (value || "").trim();
-    if (clean) window.sessionStorage.setItem(API_KEY_STORAGE, clean);
-    else window.sessionStorage.removeItem(API_KEY_STORAGE);
-    return clean;
-  } catch {
-    return "";
-  }
+    if (clean) window.sessionStorage.setItem(KEY_STORAGE, clean);
+    else window.sessionStorage.removeItem(KEY_STORAGE);
+  } catch { /* ignore storage errors */ }
+  return clean;
 }
 
 async function apiFetch(path, options = {}) {
@@ -35,13 +29,10 @@ async function apiFetch(path, options = {}) {
     try {
       const body = await res.json();
       if (typeof body?.detail === "string") detail = body.detail;
-    } catch {
-      // keep default HTTP status message
-    }
-    if (res.status === 401 && typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("moatline:auth-required", { detail: { detail } }));
-    }
-    throw new Error(detail);
+    } catch { /* keep HTTP status fallback */ }
+    const err = new Error(detail);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
@@ -53,46 +44,14 @@ export function fetchDashboard({ decision = "ALL", q = "", approvalStatus = "PEN
   return apiFetch(`/api/dashboard?${params.toString()}`);
 }
 
-export function toggleKillSwitch(killed) {
-  return apiFetch("/api/kill-switch", { method: "POST", body: JSON.stringify({ killed: Boolean(killed) }) });
-}
-
-export function verifyAuditChain() {
-  return apiFetch("/api/audit/verify");
-}
-
-export function approveRequest(id, note = "") {
-  return apiFetch(`/api/approvals/${id}/approve`, { method: "POST", body: JSON.stringify({ note: note.trim() || null }) });
-}
-
-export function denyRequest(id, note = "") {
-  return apiFetch(`/api/approvals/${id}/deny`, { method: "POST", body: JSON.stringify({ note: note.trim() || null }) });
-}
-
-export function evaluateToolCall(payload) {
-  return apiFetch("/v1/evaluate", { method: "POST", body: JSON.stringify(payload) });
-}
-
-export function seedSandbox() {
-  return apiFetch("/api/sandbox/seed", { method: "POST", body: "{}" });
-}
-
-export function resetSandbox() {
-  return apiFetch("/api/sandbox/reset", { method: "POST", body: "{}" });
-}
-
-export function tamperAuditRow(payload) {
-  return apiFetch("/api/sandbox/tamper", { method: "POST", body: JSON.stringify(payload) });
-}
-
-export function runNlQuery(prompt) {
-  return apiFetch("/api/query", { method: "POST", body: JSON.stringify({ prompt }) });
-}
-
-export function fetchSandboxData() {
-  return apiFetch("/api/sandbox/data");
-}
-
-export function runSandboxApproval(id) {
-  return apiFetch(`/api/sandbox/run-approval/${id}`, { method: "POST", body: "{}" });
-}
+export const toggleKillSwitch = (killed) => apiFetch("/api/kill-switch", { method: "POST", body: JSON.stringify({ killed: Boolean(killed) }) });
+export const verifyAuditChain = () => apiFetch("/api/audit/verify");
+export const approveRequest = (id, note = "") => apiFetch(`/api/approvals/${id}/approve`, { method: "POST", body: JSON.stringify({ note: note.trim() || null }) });
+export const denyRequest = (id, note = "") => apiFetch(`/api/approvals/${id}/deny`, { method: "POST", body: JSON.stringify({ note: note.trim() || null }) });
+export const evaluateToolCall = (payload) => apiFetch("/v1/evaluate", { method: "POST", body: JSON.stringify(payload) });
+export const seedSandbox = () => apiFetch("/api/sandbox/seed", { method: "POST", body: "{}" });
+export const resetSandbox = () => apiFetch("/api/sandbox/reset", { method: "POST", body: "{}" });
+export const tamperAuditRow = (payload) => apiFetch("/api/sandbox/tamper", { method: "POST", body: JSON.stringify(payload) });
+export const runNlQuery = (prompt) => apiFetch("/api/query", { method: "POST", body: JSON.stringify({ prompt }) });
+export const fetchSandboxData = () => apiFetch("/api/sandbox/data");
+export const runSandboxApproval = (id) => apiFetch(`/api/sandbox/run-approval/${id}`, { method: "POST", body: "{}" });

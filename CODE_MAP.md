@@ -42,8 +42,8 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 | `backend/app/routes/control.py` | Serves `/api/status`, `/api/dashboard`, `/api/kill-switch`, sanitized `/api/policy`, and `/api/stats`. |
 | `backend/app/routes/audit.py` | Serves filtered `/api/logs` queries and full chain verification at `/api/audit/verify`. |
 | `backend/app/routes/approvals.py` | Lists `/api/approvals` and handles operator `/approve` and `/deny` actions logged to the audit chain. |
-| `backend/app/routes/sandbox.py` | Exposes `/api/sandbox/{seed,tamper,reset}` demo lifecycle routes (`409` on re-tamper). |
-| `backend/app/routes/assistant.py` | Serves `/api/query` (Groq SQL + `send_email`), `/api/sandbox/data` (live DB/outbox), and `/api/sandbox/run-approval/{id}`. |
+| `backend/app/routes/sandbox.py` | Exposes `/api/sandbox/data` (users, orders, emails) and `/api/sandbox/{seed,tamper,reset}` lifecycle routes. |
+| `backend/app/routes/assistant.py` | Serves `/api/query` (Groq SQL + `send_email`) and `/api/sandbox/run-approval/{id}` (1-click approve & execute). |
 
 ---
 
@@ -61,7 +61,7 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 | `frontend/src/components/LogModal.jsx` | Modal inspecting a clicked audit row's prompt, SQL, JSON payload, and `prev_hash -> curr_hash` link with Copy buttons. |
 | `frontend/src/components/SeedResetBar.jsx` | Step 1 sandbox action bar with **Seed Demo Traffic**, **Reset DB**, and chain integrity badge. |
 | `frontend/src/components/AiAssistant.jsx` | Interactive AI Assistant (`/api/query`) rendering returned SQL rows as tables, AI-drafted emails, and 1-click **Approve & Send/Run** controls. |
-| `frontend/src/components/AttackTester.jsx` | Step 2 4-card attack simulator (`Safe SELECT`, `SQL DROP`, `Secret/PII Leak`, `HITL UPDATE` + one-time replay) with plain-English verdicts. |
+| `frontend/src/components/AttackTester.jsx` | Step 2 4-card attack simulator (`Safe SELECT`, `SQL DROP`, `Secret/PII Leak`, `HITL UPDATE`) with plain-English verdicts. |
 | `frontend/src/components/TamperTester.jsx` | Step 3 table with per-row **Tamper** buttons (locks once tampered) and a Before/After diff banner. |
 | `frontend/src/pages/OverviewPage.jsx` | Displays 4 icon KPI cards, a CSS decision breakdown bar, and the 10-row recent activity table. |
 | `frontend/src/pages/ApprovalsPage.jsx` | Displays `PENDING/APPROVED/DENIED/CONSUMED` requests with SQL/email previews, fingerprint, **Approve & Run**, and **Approve/Deny** actions. |

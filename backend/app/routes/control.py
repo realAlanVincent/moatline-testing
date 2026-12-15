@@ -98,6 +98,5 @@ def get_dashboard(
         stats=get_stats(db),
         logs=list_logs(limit=100, offset=0, decision=decision, protocol=None, q=q, db=db),
         approvals=list_approvals(status=app_filter, db=db),
-        approved_queue=list_approvals(status="APPROVED", db=db),
         chain=verify_audit_chain(db),
     )

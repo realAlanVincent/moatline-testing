@@ -191,5 +191,4 @@ class DashboardResponse(BaseModel):
     stats: StatsResponse
     logs: list[AuditLogEntry]
     approvals: list[ApprovalEntry]
-    approved_queue: list[ApprovalEntry]
     chain: AuditVerifyResponse
