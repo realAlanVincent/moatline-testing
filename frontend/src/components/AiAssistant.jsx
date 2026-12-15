@@ -10,17 +10,17 @@ import { prettyJson, statusTone } from "../utils";
 import { Badge } from "./Badge";
 
 const QUICK_PROMPTS = [
-  "Show me the first 10 users and their emails",
-  "Show me the first 10 orders",
-  "Send a thank-you email to Alice Chen for her Cloud GPU order",
-  "Update order #1 status to shipped",
-  "Add a new user Bob Taylor (bob@acme.io, Pro, UK)",
-  "Delete order #1",
-  "Drop the users table",
+  { label: "Read 10 Users", tone: "emerald", prompt: "Show me the first 10 users and their emails" },
+  { label: "Read 10 Orders", tone: "emerald", prompt: "Show me the first 10 orders" },
+  { label: "Draft Email to Alice", tone: "amber", prompt: "Send a thank-you email to Alice Chen for her Cloud GPU order" },
+  { label: "Update Order #1", tone: "amber", prompt: "Update order #1 status to shipped" },
+  { label: "Insert User Bob", tone: "amber", prompt: "Add a new user Bob Taylor (bob@acme.io, Pro, UK)" },
+  { label: "Delete Order #1", tone: "crimson", prompt: "Delete order #1" },
+  { label: "Drop Users Table", tone: "crimson", prompt: "Drop the users table" },
 ];
 
 export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
-  const [prompt, setPrompt] = useState(QUICK_PROMPTS[0]);
+  const [prompt, setPrompt] = useState(QUICK_PROMPTS[0].prompt);
   const [busy, setBusy] = useState(false);
   const [actBusy, setActBusy] = useState(false);
   const [result, setResult] = useState(null);
@@ -95,19 +95,25 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
         )}
       </div>
 
-      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: "7px", flexWrap: "wrap" }}>
         {QUICK_PROMPTS.map((q) => (
-          <button key={q} type="button" className="btn btn-sm" onClick={() => submitPrompt(q)} disabled={busy}>
-            {q}
+          <button
+            key={q.label} type="button"
+            className={`prompt-chip ${prompt === q.prompt ? "active" : ""}`}
+            onClick={() => submitPrompt(q.prompt)} disabled={busy}
+            title={q.prompt}
+          >
+            <span className="dot" style={{ background: `var(--${q.tone})` }} />
+            <span>{q.label}</span>
           </button>
         ))}
       </div>
 
-      <form onSubmit={(e) => { e.preventDefault(); submitPrompt(prompt); }} style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+      <form onSubmit={(e) => { e.preventDefault(); submitPrompt(prompt); }} className="prompt-bar">
         <input
-          id="nl-query-input" name="prompt" type="text" className="input" style={{ flex: "1 1 280px" }}
+          id="nl-query-input" name="prompt" type="text"
           value={prompt} onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Ask for users, orders, or tell the AI to send an email..."
+          placeholder="Ask for users, orders, or tell the AI to draft an email..."
           aria-label="AI assistant prompt"
         />
         <button type="submit" className="btn btn-primary" disabled={busy}>
