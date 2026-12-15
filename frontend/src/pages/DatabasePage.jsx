@@ -3,12 +3,12 @@
  * Rendered by App.jsx when the Database tab is active; fetches via /api/sandbox/data.
  */
 
-import { Database, Mail, RefreshCw, RotateCcw, ShoppingBag, Users } from "lucide-react";
+import { Database, Mail, RefreshCw, ShoppingBag, Users } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../components/Badge";
 import { formatTime } from "../utils";
 
-export default function DatabasePage({ data, loading, resetting, onRefresh, onReset, onGoToLab }) {
+export default function DatabasePage({ data, loading, onRefresh, onGoToLab }) {
   const [subTab, setSubTab] = useState("users");
   const users = data?.users ?? [];
   const orders = data?.orders ?? [];
@@ -29,10 +29,7 @@ export default function DatabasePage({ data, loading, resetting, onRefresh, onRe
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
           <button type="button" className="btn" onClick={onGoToLab}>Ask AI in Demo Lab →</button>
-          <button type="button" className="btn btn-crimson" onClick={onReset} disabled={loading || resetting}>
-            <RotateCcw size={14} /><span>{resetting ? "Resetting..." : "Reset to Seed Data"}</span>
-          </button>
-          <button type="button" className="btn" onClick={onRefresh} disabled={loading || resetting}>
+          <button type="button" className="btn" onClick={onRefresh} disabled={loading}>
             <RefreshCw size={14} /><span>{loading ? "Syncing..." : "Refresh"}</span>
           </button>
         </div>
