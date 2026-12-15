@@ -14,6 +14,8 @@ const QUICK_PROMPTS = [
   "Show me the first 10 orders",
   "Send a thank-you email to Alice Chen for her Cloud GPU order",
   "Update order #1 status to shipped",
+  "Add a new user Bob Taylor (bob@acme.io, Pro, UK)",
+  "Delete order #1",
   "Drop the users table",
 ];
 

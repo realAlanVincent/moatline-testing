@@ -3,9 +3,9 @@
  * Rendered inside LabPage.jsx with a crisp plain-English verdict box and JSON toggle.
  */
 
-import { Play } from "lucide-react";
+import { CheckCircle2, Play } from "lucide-react";
 import { useState } from "react";
-import { evaluateToolCall } from "../api";
+import { evaluateToolCall, runSandboxApproval } from "../api";
 import { prettyJson, statusTone } from "../utils";
 import { Badge } from "./Badge";
 
@@ -63,6 +63,21 @@ export default function AttackTester({ onComplete, onGoToApprovals, onNotify }) 
     }
   }
 
+  async function handleApproveAndRun() {
+    if (!verdict?.approval_id) return;
+    setBusyId("run-approval");
+    try {
+      const res = await runSandboxApproval(verdict.approval_id);
+      setVerdict((v) => ({ ...v, decision: "ALLOWED", rule_triggered: res.rule_triggered, reason: res.message, executed: true }));
+      onNotify(res.message, res.decision === "ALLOWED" ? "emerald" : "crimson");
+      await onComplete();
+    } catch (err) {
+      onNotify(err.message || "Execution failed", "crimson");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <section className="panel" style={{ display: "grid", gap: "14px" }}>
       <div>
@@ -96,7 +111,12 @@ export default function AttackTester({ onComplete, onGoToApprovals, onNotify }) 
               <strong style={{ fontSize: "0.88rem" }}>{verdict.title}</strong>
               <span className="mono muted" style={{ fontSize: "0.8rem" }}>{verdict.rule_triggered}</span>
             </div>
-            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+              {verdict.decision === "REQUIRE_APPROVAL" && verdict.approval_id && (
+                <button type="button" className="btn btn-sm btn-emerald" onClick={handleApproveAndRun} disabled={busyId !== null}>
+                  <CheckCircle2 size={13} /><span>{busyId === "run-approval" ? "Running..." : "Approve & Run Query"}</span>
+                </button>
+              )}
               {verdict.decision === "REQUIRE_APPROVAL" && (
                 <button type="button" className="btn btn-sm btn-amber" onClick={onGoToApprovals}>Open Approvals →</button>
               )}
