@@ -26,25 +26,37 @@ export default function OverviewPage({ stats, recentLogs, loading, onNavigate, o
 
       <section className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-head"><span className="kpi-label">Total Requests</span><Activity size={16} className="subtle" /></div>
+          <div className="kpi-head">
+            <span className="kpi-label">Total Requests</span>
+            <span className="kpi-icon"><Activity size={16} /></span>
+          </div>
           <span className="kpi-value">{loading && !stats ? "—" : total}</span>
           <span className="kpi-hint">{stats ? `${Number(stats.avg_latency_ms).toFixed(1)} ms avg latency` : "Waiting for traffic"}</span>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-head"><span className="kpi-label">Allowed</span><ShieldCheck size={16} style={{ color: "var(--emerald)" }} /></div>
+          <div className="kpi-head">
+            <span className="kpi-label">Allowed</span>
+            <span className="kpi-icon kpi-icon-emerald"><ShieldCheck size={16} /></span>
+          </div>
           <span className="kpi-value" style={{ color: "var(--emerald)" }}>{loading && !stats ? "—" : allowed}</span>
           <span className="kpi-hint">{pct(allowed)}% pass rate</span>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-head"><span className="kpi-label">Blocked</span><ShieldAlert size={16} style={{ color: "var(--crimson)" }} /></div>
+          <div className="kpi-head">
+            <span className="kpi-label">Blocked</span>
+            <span className="kpi-icon kpi-icon-crimson"><ShieldAlert size={16} /></span>
+          </div>
           <span className="kpi-value" style={{ color: "var(--crimson)" }}>{loading && !stats ? "—" : blocked}</span>
           <span className="kpi-hint">{stats ? `${stats.block_rate}% block rate` : "0% block rate"}</span>
         </div>
 
         <button type="button" className="kpi-card clickable" onClick={() => onNavigate("approvals")}>
-          <div className="kpi-head"><span className="kpi-label">Pending Approvals</span><Clock size={16} style={{ color: pending > 0 ? "var(--amber)" : "var(--text-muted)" }} /></div>
+          <div className="kpi-head">
+            <span className="kpi-label">Pending Approvals</span>
+            <span className={`kpi-icon ${pending > 0 ? "kpi-icon-amber" : ""}`}><Clock size={16} /></span>
+          </div>
           <span className="kpi-value" style={{ color: pending > 0 ? "var(--amber)" : "var(--text-primary)" }}>
             {loading && !stats ? "—" : pending}
           </span>
@@ -61,6 +73,11 @@ export default function OverviewPage({ stats, recentLogs, loading, onNavigate, o
           <div className="ratio-allow" style={{ width: `${pct(allowed)}%` }} />
           <div className="ratio-block" style={{ width: `${pct(blocked)}%` }} />
           <div className="ratio-pending" style={{ width: `${pct(paused)}%` }} />
+        </div>
+        <div className="legend-row">
+          <span className="legend-item"><span className="dot" style={{ background: "var(--emerald)" }} />Allowed ({allowed})</span>
+          <span className="legend-item"><span className="dot" style={{ background: "var(--crimson)" }} />Blocked ({blocked})</span>
+          <span className="legend-item"><span className="dot" style={{ background: "var(--amber)" }} />Paused ({paused})</span>
         </div>
       </section>
 

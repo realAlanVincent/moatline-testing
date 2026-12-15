@@ -1,57 +1,57 @@
 /*
- * Dark and light theme variables plus base typography/reset rules for Moatline.
+ * Neutral carbon-black dark theme and crisp light theme tokens for Moatline.
  * Loaded first in main.jsx and toggled via [data-theme="dark" | "light"] on <html>.
  */
 
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg-canvas: #080c14;
-  --bg-surface: #0f1623;
-  --bg-elevated: #161f31;
-  --bg-topbar: rgba(15, 22, 35, 0.85);
-  --bg-code: #060a10;
-  --bg-hover: #1c273d;
+  --bg-canvas: #050507;
+  --bg-surface: #0c0c0f;
+  --bg-elevated: #141418;
+  --bg-topbar: rgba(9, 9, 12, 0.82);
+  --bg-code: #07070a;
+  --bg-hover: #1b1b22;
 
-  --border: #1e293b;
-  --border-strong: #334155;
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --border: #1e1e26;
+  --border-strong: #2e2e38;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
 
   --accent: #38bdf8;
-  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-soft: rgba(56, 189, 248, 0.12);
   --emerald: #34d399;
-  --emerald-bg: rgba(16, 185, 129, 0.13);
+  --emerald-bg: rgba(16, 185, 129, 0.12);
   --emerald-border: rgba(16, 185, 129, 0.34);
   --crimson: #f87171;
-  --crimson-bg: rgba(239, 68, 68, 0.14);
-  --crimson-border: rgba(239, 68, 68, 0.38);
+  --crimson-bg: rgba(239, 68, 68, 0.13);
+  --crimson-border: rgba(239, 68, 68, 0.36);
   --amber: #fbbf24;
-  --amber-bg: rgba(245, 158, 11, 0.14);
+  --amber-bg: rgba(245, 158, 11, 0.13);
   --amber-border: rgba(245, 158, 11, 0.36);
-  --slate-bg: rgba(148, 163, 184, 0.12);
+  --slate-bg: rgba(161, 161, 170, 0.12);
   --banner-crimson-fg: #fecaca;
   --banner-amber-fg: #fde68a;
   --banner-emerald-fg: #a7f3d0;
-  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
-  --shadow-lg: 0 18px 42px rgba(0, 0, 0, 0.58);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.72);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg-canvas: #f1f5f9;
+  --bg-canvas: #f4f4f5;
   --bg-surface: #ffffff;
-  --bg-elevated: #f8fafc;
+  --bg-elevated: #fafafa;
   --bg-topbar: rgba(255, 255, 255, 0.88);
-  --bg-code: #f1f5f9;
-  --bg-hover: #e2e8f0;
+  --bg-code: #f4f4f5;
+  --bg-hover: #e4e4e7;
 
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
 
   --accent: #0284c7;
   --accent-soft: rgba(2, 132, 199, 0.1);
@@ -64,12 +64,12 @@
   --amber: #b45309;
   --amber-bg: #fffbeb;
   --amber-border: #fde68a;
-  --slate-bg: #f1f5f9;
+  --slate-bg: #f4f4f5;
   --banner-crimson-fg: #991b1b;
   --banner-amber-fg: #92400e;
   --banner-emerald-fg: #065f46;
-  --shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.06);
-  --shadow-lg: 0 14px 32px rgba(15, 23, 42, 0.14);
+  --shadow-sm: 0 1px 4px rgba(9, 9, 11, 0.06);
+  --shadow-lg: 0 14px 32px rgba(9, 9, 11, 0.14);
 }
 
 :root {
@@ -84,6 +84,7 @@
 html, body {
   margin: 0; padding: 0; background: var(--bg-canvas); color: var(--text-primary);
   font-family: var(--font-sans); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin;
 }
 
 button, input, textarea { font-family: inherit; }

@@ -109,10 +109,13 @@ export default function AttackTester({ approvedQueue, onComplete, onGoToApproval
       <div className="preset-grid">
         {PRESETS.map((p) => (
           <button key={p.id} type="button" className={`preset-card ${p.tone}`} onClick={() => runPreset(p)} disabled={busyId !== null}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontWeight: 600, fontSize: "0.86rem" }}>
-              <Play size={13} />
-              <span>{busyId === p.id ? "Running..." : p.label}</span>
-            </span>
+            <div className="preset-top">
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontWeight: 600, fontSize: "0.86rem" }}>
+                <Play size={13} />
+                <span>{busyId === p.id ? "Running..." : p.label}</span>
+              </span>
+              <span className="preset-proto">{p.payload.protocol.toUpperCase()}</span>
+            </div>
             <span className="muted" style={{ fontSize: "0.76rem" }}>{p.hint}</span>
           </button>
         ))}
