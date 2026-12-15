@@ -1,11 +1,11 @@
 /*
- * Root React component orchestrating the 4-tab layout, API loading, toast alerts, and audit modal.
+ * Root React component orchestrating the 5-tab layout, API loading, toast alerts, and audit modal.
  * Mounted by main.jsx and connects TopBar, Sidebar, Pages, and LogModal.
  */
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  fetchDashboard, getStoredApiKey,
+  fetchDashboard, fetchSandboxData, getStoredApiKey,
   resetSandbox, seedSandbox, setStoredApiKey, toggleKillSwitch, verifyAuditChain,
 } from "./api";
 import LogModal from "./components/LogModal";
@@ -13,6 +13,7 @@ import Sidebar from "./components/Sidebar";
 import TopBar from "./components/TopBar";
 import ApprovalsPage from "./pages/ApprovalsPage";
 import AuditLogPage from "./pages/AuditLogPage";
+import DatabasePage from "./pages/DatabasePage";
 import LabPage from "./pages/LabPage";
 import OverviewPage from "./pages/OverviewPage";
 
@@ -29,6 +30,7 @@ export default function App() {
   const [approvals, setApprovals] = useState([]);
   const [approvedQueue, setApprovedQueue] = useState([]);
   const [chainResult, setChainResult] = useState(null);
+  const [sandboxData, setSandboxData] = useState(null);
   const [selectedLog, setSelectedLog] = useState(null);
   const [filters, setFilters] = useState({ q: "", decision: "ALL" });
   const [approvalFilter, setApprovalFilter] = useState("PENDING");
@@ -63,10 +65,22 @@ export default function App() {
     setBusy((b) => ({ ...b, load: false }));
   }, []);
 
+  const refreshSandboxData = useCallback(async () => {
+    try { setSandboxData(await fetchSandboxData()); } catch { /* ignore when offline */ }
+  }, []);
+
   const refreshAll = useCallback(async () => {
     setBusy((b) => ({ ...b, load: true }));
     applyData(await fetchAllData());
-  }, [fetchAllData, applyData]);
+    if (activeTab === "database") await refreshSandboxData();
+  }, [fetchAllData, applyData, activeTab, refreshSandboxData]);
+
+  useEffect(() => {
+    if (activeTab !== "database") return undefined;
+    let cancelled = false;
+    fetchSandboxData().then((data) => { if (!cancelled) setSandboxData(data); }).catch(() => { /* ignore when offline */ });
+    return () => { cancelled = true; };
+  }, [activeTab]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -148,34 +162,19 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <Sidebar
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        stats={stats}
-        onRefresh={refreshAll}
-        refreshing={busy.load}
-      />
+      <Sidebar activeTab={activeTab} onSelectTab={setActiveTab} stats={stats} onRefresh={refreshAll} refreshing={busy.load} />
       <div className="workspace-col">
         <TopBar
-          activeTab={activeTab}
-          status={status}
-          chainResult={chainResult}
-          verifying={busy.verify}
-          killUpdating={busy.kill}
-          apiKey={apiKey}
-          theme={theme}
-          onVerifyChain={handleVerifyChain}
-          onToggleKillSwitch={handleToggleKillSwitch}
-          onSaveApiKey={handleSaveApiKey}
-          onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          activeTab={activeTab} status={status} chainResult={chainResult} verifying={busy.verify}
+          killUpdating={busy.kill} apiKey={apiKey} theme={theme}
+          onVerifyChain={handleVerifyChain} onToggleKillSwitch={handleToggleKillSwitch}
+          onSaveApiKey={handleSaveApiKey} onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
         />
         <main className="main-content">
           {status?.killed && (
             <div className="banner banner-crimson" role="alert">
               <span><strong>GLOBAL KILL SWITCH ENGAGED</strong> — All agent tool calls and queries are blocked until resumed.</span>
-              <button type="button" className="btn btn-sm btn-emerald" onClick={() => handleToggleKillSwitch(false)} disabled={busy.kill}>
-                Resume Gateway
-              </button>
+              <button type="button" className="btn btn-sm btn-emerald" onClick={() => handleToggleKillSwitch(false)} disabled={busy.kill}>Resume Gateway</button>
             </div>
           )}
           {status?.status === "offline" && (
@@ -190,18 +189,11 @@ export default function App() {
               <button type="button" className="btn btn-sm" onClick={() => setAuthBanner("")}>Dismiss</button>
             </div>
           )}
-          {activeTab === "overview" && (
-            <OverviewPage stats={stats} recentLogs={logs} loading={busy.load} onNavigate={setActiveTab} onSelectLog={setSelectedLog} />
-          )}
-          {activeTab === "approvals" && (
-            <ApprovalsPage approvals={approvals} statusFilter={approvalFilter} onChangeFilter={setApprovalFilter} loading={busy.load} onRefresh={refreshAll} onNotify={notify} />
-          )}
-          {activeTab === "audit" && (
-            <AuditLogPage logs={logs} loading={busy.load} filters={filters} onChangeFilters={setFilters} chainResult={chainResult} verifying={busy.verify} onRefresh={refreshAll} onVerifyChain={handleVerifyChain} onSelectLog={setSelectedLog} />
-          )}
-          {activeTab === "lab" && (
-            <LabPage stats={stats} chainResult={chainResult} recentLogs={logs} approvedQueue={approvedQueue} seeding={busy.seed} resetting={busy.reset} onSeed={() => runSandboxAction("seed")} onReset={() => runSandboxAction("reset")} onRefresh={refreshAll} onNavigate={setActiveTab} onNotify={notify} />
-          )}
+          {activeTab === "overview" && <OverviewPage stats={stats} recentLogs={logs} loading={busy.load} onNavigate={setActiveTab} onSelectLog={setSelectedLog} />}
+          {activeTab === "approvals" && <ApprovalsPage approvals={approvals} statusFilter={approvalFilter} onChangeFilter={setApprovalFilter} loading={busy.load} onRefresh={refreshAll} onNotify={notify} />}
+          {activeTab === "audit" && <AuditLogPage logs={logs} loading={busy.load} filters={filters} onChangeFilters={setFilters} chainResult={chainResult} verifying={busy.verify} onRefresh={refreshAll} onVerifyChain={handleVerifyChain} onSelectLog={setSelectedLog} />}
+          {activeTab === "database" && <DatabasePage data={sandboxData} loading={busy.load} onRefresh={refreshAll} onGoToLab={() => setActiveTab("lab")} />}
+          {activeTab === "lab" && <LabPage stats={stats} chainResult={chainResult} recentLogs={logs} approvedQueue={approvedQueue} seeding={busy.seed} resetting={busy.reset} onSeed={() => runSandboxAction("seed")} onReset={() => runSandboxAction("reset")} onRefresh={refreshAll} onNavigate={setActiveTab} onNotify={notify} />}
         </main>
       </div>
       <LogModal entry={selectedLog} chainResult={chainResult} onClose={() => setSelectedLog(null)} />

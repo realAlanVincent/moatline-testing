@@ -3,13 +3,21 @@
  * Uses segmented status tabs, Copy buttons for SQL/fingerprints, and clear Approve/Deny controls.
  */
 
-import { CheckCircle2, FileCheck2, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, FileCheck2, Play, RefreshCw, XCircle } from "lucide-react";
 import { useState } from "react";
-import { approveRequest, denyRequest } from "../api";
+import { approveRequest, denyRequest, runSandboxApproval } from "../api";
 import { Badge, CopyButton } from "../components/Badge";
 import { formatTime, shortHash, statusTone } from "../utils";
 
 const TABS = ["PENDING", "APPROVED", "DENIED", "CONSUMED", "ALL"];
+
+function parsePayload(raw) {
+  try {
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
 
 export default function ApprovalsPage({ approvals, statusFilter, onChangeFilter, loading, onRefresh, onNotify }) {
   const [notes, setNotes] = useState({});
@@ -19,10 +27,17 @@ export default function ApprovalsPage({ approvals, statusFilter, onChangeFilter,
     setBusyId(id);
     try {
       const note = notes[id] || "";
-      if (action === "approve") await approveRequest(id, note);
-      else await denyRequest(id, note);
+      if (action === "run") {
+        const res = await runSandboxApproval(id);
+        onNotify(res.message || `Executed #${id}`, res.decision === "ALLOWED" ? "emerald" : "crimson");
+      } else if (action === "approve") {
+        await approveRequest(id, note);
+        onNotify(`Approval #${id} approved (ready for 1-time replay)`, "emerald");
+      } else {
+        await denyRequest(id, note);
+        onNotify(`Approval #${id} denied`, "crimson");
+      }
       setNotes((prev) => ({ ...prev, [id]: "" }));
-      onNotify(`Approval #${id} ${action === "approve" ? "approved (ready for 1-time replay)" : "denied"}`, action === "approve" ? "emerald" : "crimson");
       await onRefresh();
     } catch (err) {
       onNotify(err.message || `Failed to ${action} #${id}`, "crimson");
@@ -95,6 +110,17 @@ export default function ApprovalsPage({ approvals, statusFilter, onChangeFilter,
                 </div>
               )}
 
+              {item.tool_name === "send_email" && (() => {
+                const email = parsePayload(item.request_payload);
+                return (
+                  <div className="panel" style={{ background: "var(--bg-code)", padding: "10px 12px", display: "grid", gap: "4px" }}>
+                    <div style={{ fontSize: "0.84rem" }}><strong>To:</strong> <code className="mono">{email.to || email.recipient || "—"}</code></div>
+                    <div style={{ fontSize: "0.84rem" }}><strong>Subject:</strong> {email.subject || "(No subject)"}</div>
+                    <pre className="code-box" style={{ background: "var(--bg-surface)" }}>{email.body || ""}</pre>
+                  </div>
+                );
+              })()}
+
               <div className="muted" style={{ fontSize: "0.8rem", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                 <strong>SHA-256 Fingerprint:</strong>
                 <code className="mono" title={item.request_fingerprint}>{shortHash(item.request_fingerprint, 14)}</code>
@@ -104,23 +130,31 @@ export default function ApprovalsPage({ approvals, statusFilter, onChangeFilter,
               {item.status === "PENDING" ? (
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
                   <input
-                    id={`note-${item.id}`} name="note" type="text" className="input" style={{ flex: "1 1 220px" }}
+                    id={`note-${item.id}`} name="note" type="text" className="input" style={{ flex: "1 1 200px" }}
                     placeholder="Optional reviewer note..." value={notes[item.id] ?? ""}
                     onChange={(e) => setNotes((prev) => ({ ...prev, [item.id]: e.target.value }))}
                     disabled={busyId === item.id}
                   />
-                  <button type="button" className="btn btn-emerald" onClick={() => decide(item.id, "approve")} disabled={busyId === item.id}>
-                    <CheckCircle2 size={15} /><span>Approve</span>
+                  <button type="button" className="btn btn-emerald" onClick={() => decide(item.id, "run")} disabled={busyId === item.id}>
+                    <Play size={14} /><span>{item.tool_name === "send_email" ? "Approve & Send" : "Approve & Run"}</span>
+                  </button>
+                  <button type="button" className="btn" onClick={() => decide(item.id, "approve")} disabled={busyId === item.id}>
+                    <CheckCircle2 size={14} /><span>Approve Only</span>
                   </button>
                   <button type="button" className="btn btn-crimson" onClick={() => decide(item.id, "deny")} disabled={busyId === item.id}>
-                    <XCircle size={15} /><span>Deny</span>
+                    <XCircle size={14} /><span>Deny</span>
                   </button>
                 </div>
               ) : (
-                <div className="muted" style={{ fontSize: "0.82rem", display: "flex", gap: "16px", flexWrap: "wrap" }}>
+                <div className="muted" style={{ fontSize: "0.82rem", display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "center" }}>
                   <span><strong>Note:</strong> {item.reviewer_note || "—"}</span>
                   <span><strong>Decided:</strong> <span className="mono">{formatTime(item.decided_at)}</span></span>
                   {item.consumed_at && <span><strong>Used Once:</strong> <span className="mono">{formatTime(item.consumed_at)}</span></span>}
+                  {item.status === "APPROVED" && (
+                    <button type="button" className="btn btn-sm btn-emerald" onClick={() => decide(item.id, "run")} disabled={busyId === item.id}>
+                      <Play size={13} /><span>{item.tool_name === "send_email" ? "Send Now" : "Run Once Now"}</span>
+                    </button>
+                  )}
                 </div>
               )}
             </article>

@@ -7,7 +7,7 @@ import { KeyRound, Moon, Power, ShieldAlert, ShieldCheck, Sun } from "lucide-rea
 import { useState } from "react";
 import { Badge } from "./Badge";
 
-const TITLES = { overview: "Security Overview", approvals: "HITL Approvals", audit: "Audit Log", lab: "Demo Lab" };
+const TITLES = { overview: "Security Overview", approvals: "HITL Approvals", audit: "Audit Log", database: "Database & Emails", lab: "Demo Lab" };
 
 export default function TopBar({
   activeTab, status, chainResult, verifying, killUpdating,

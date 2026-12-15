@@ -7,6 +7,10 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class _OrmSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
 class HealthzResponse(BaseModel):
     status: str
     service: str
@@ -76,9 +80,7 @@ class StatsResponse(BaseModel):
     avg_latency_ms: float
 
 
-class AuditLogEntry(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class AuditLogEntry(_OrmSchema):
     id: int
     timestamp: datetime
     protocol: str
@@ -105,9 +107,7 @@ class ApprovalDecisionRequest(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
-class ApprovalEntry(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class ApprovalEntry(_OrmSchema):
     id: int
     status: str
     protocol: str
@@ -131,6 +131,9 @@ class QueryRequest(BaseModel):
 
 
 class QueryResponse(BaseModel):
+    tool_name: str = "sql_query"
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    assistant_message: str = ""
     decision: str
     rule_triggered: str
     generated_sql: str
@@ -138,6 +141,16 @@ class QueryResponse(BaseModel):
     audit_id: int | None = None
     curr_hash: str | None = None
     approval_id: int | None = None
+
+
+class ExecuteApprovalResponse(BaseModel):
+    approval: ApprovalEntry
+    decision: str
+    rule_triggered: str
+    audit_id: int | None = None
+    affected_rows: int = 0
+    sent_email: dict[str, Any] | None = None
+    message: str
 
 
 TamperField = Literal["decision", "generated_sql", "user_prompt", "rule_triggered"]

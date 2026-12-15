@@ -1,9 +1,9 @@
 /*
- * 4-tab navigation sidebar: Overview, Approvals, Audit Log, and Demo Lab.
+ * 5-tab navigation sidebar: Overview, Approvals, Audit Log, Database, and Demo Lab.
  * Rendered by App.jsx.
  */
 
-import { Activity, FileCheck2, FlaskConical, RefreshCw, ScrollText } from "lucide-react";
+import { Activity, Database, FileCheck2, FlaskConical, RefreshCw, ScrollText } from "lucide-react";
 import { MoatlineLogo } from "./Badge";
 
 export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refreshing }) {
@@ -17,6 +17,7 @@ export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refr
       amber: true,
     },
     { id: "audit", label: "Audit Log", icon: ScrollText, count: stats?.total_logs ?? 0, amber: false },
+    { id: "database", label: "Database", icon: Database, count: null, amber: false },
   ];
 
   function renderBtn(tab) {

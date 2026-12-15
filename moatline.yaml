@@ -15,6 +15,8 @@ tools:
       validators:
         - sql_firewall
       sql_argument: sql
+    send_email:
+      action: require_approval
 
 sql_firewall:
   enabled: true
@@ -26,6 +28,8 @@ sql_firewall:
   allowed_schemas: []
   allowed_tables:
     - orders
+    - users
+    - emails
   blocked_tables:
     - audit_logs
     - approval_requests

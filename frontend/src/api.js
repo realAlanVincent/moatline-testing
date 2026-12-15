@@ -88,3 +88,11 @@ export function tamperAuditRow(payload) {
 export function runNlQuery(prompt) {
   return apiFetch("/api/query", { method: "POST", body: JSON.stringify({ prompt }) });
 }
+
+export function fetchSandboxData() {
+  return apiFetch("/api/sandbox/data");
+}
+
+export function runSandboxApproval(id) {
+  return apiFetch(`/api/sandbox/run-approval/${id}`, { method: "POST", body: "{}" });
+}

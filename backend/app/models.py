@@ -1,4 +1,4 @@
-"""Defines the 4 SQLAlchemy ORM tables: SystemState, Order, AuditLog, and ApprovalRequest.
+"""Defines the 6 SQLAlchemy ORM tables: SystemState, Order, User, EmailMessage, AuditLog, and ApprovalRequest.
 Imported by db.py, firewall modules, and API route handlers."""
 
 from datetime import datetime, timezone
@@ -38,6 +38,39 @@ class Order(Base):
     item: Mapped[str] = mapped_column(String(160), nullable=False)
     amount: Mapped[float] = mapped_column(Float, nullable=False)
     status: Mapped[str] = mapped_column(String(40), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class User(Base):
+    """Seeded user directory table with customer names, emails, roles, and subscription plans."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(160), nullable=False)
+    role: Mapped[str] = mapped_column(String(80), nullable=False)
+    plan: Mapped[str] = mapped_column(String(40), nullable=False)
+    country: Mapped[str] = mapped_column(String(60), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class EmailMessage(Base):
+    """Outbox table storing AI-drafted emails actually delivered after firewall/HITL approval."""
+
+    __tablename__ = "emails"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    recipient: Mapped[str] = mapped_column(String(160), nullable=False)
+    subject: Mapped[str] = mapped_column(String(240), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="SENT", nullable=False)
+    actor: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    approval_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )

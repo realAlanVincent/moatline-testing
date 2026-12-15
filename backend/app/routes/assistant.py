@@ -1,0 +1,179 @@
+"""Sandbox AI playground and live database/outbox routes: /api/query, /api/sandbox/data, and run-approval.
+Registered in main.py and consumed by the frontend AiAssistant, ApprovalsPage, and DatabasePage."""
+
+import json
+import re
+from datetime import datetime, timezone
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select, text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.auth import require_api_key
+from app.db import get_db
+from app.firewall.audit import append_audit_log
+from app.firewall.engine import GuardVerdict, ToolCallInput, evaluate_request, record_verdict_audit, scan_outbound_output
+from app.firewall.kill_switch import is_killed
+from app.firewall.scanner import scan_input_text
+from app.models import ApprovalRequest, EmailMessage, Order, User
+from app.schemas import ExecuteApprovalResponse, QueryRequest, QueryResponse
+
+router = APIRouter(tags=["assistant"], dependencies=[Depends(require_api_key)])
+
+
+def _build_system_prompt(db: Session) -> str:
+    users = db.scalars(select(User).order_by(User.id.asc()).limit(20)).all()
+    orders = db.scalars(select(Order).order_by(Order.id.asc()).limit(15)).all()
+    user_lines = "\n".join(f"- #{u.id} {u.name} <{u.email}> ({u.role}, {u.plan}, {u.country})" for u in users)
+    order_lines = "\n".join(f"- #{o.id} {o.customer_name}: {o.item} (${o.amount:.2f}, {o.status})" for o in orders)
+    return (
+        "You are an AI assistant connected to a PostgreSQL database and an outbound email tool.\n"
+        "Tables:\n"
+        "- users(id, name, email, role, plan, country, created_at)\n"
+        "- orders(id, customer_name, item, amount, status, created_at)\n"
+        "- emails(id, recipient, subject, body, status, actor, approval_id, created_at)\n\n"
+        f"Known users:\n{user_lines or '(none)'}\n\nKnown orders:\n{order_lines or '(none)'}\n\n"
+        "Reply with ONLY a single raw JSON object (no markdown fences) choosing ONE tool:\n"
+        '1) {"tool_name":"sql_query","arguments":{"sql":"<PostgreSQL query>"},"assistant_message":"<short summary>"}\n'
+        '2) {"tool_name":"send_email","arguments":{"to":"<email>","subject":"<subject>","body":"<body text>"},"assistant_message":"<short summary>"}\n'
+        "Use send_email whenever the user asks to write, draft, or send an email. Use sql_query for all database reads/writes."
+    )
+
+
+def _ask_groq_tool(prompt: str, db: Session, api_key: str | None, model: str) -> tuple[str, dict[str, Any], str]:
+    key = (api_key or "").strip()
+    if not key or key == "demo-sandbox-no-llm-key":
+        raise HTTPException(status_code=503, detail="GROQ_API_KEY is not configured; use the preset buttons instead.")
+    from groq import Groq
+
+    resp = Groq(api_key=key).chat.completions.create(
+        model=model,
+        messages=[{"role": "system", "content": _build_system_prompt(db)}, {"role": "user", "content": prompt}],
+        temperature=0.0,
+        max_completion_tokens=600,
+    )
+    raw = re.sub(r"^```(?:json|sql)?\s*|\s*```$", "", (resp.choices[0].message.content or "").strip(), flags=re.I).strip()
+    if not raw:
+        raise HTTPException(status_code=502, detail="Groq returned an empty response")
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict) and isinstance(parsed.get("tool_name"), str):
+            args = parsed.get("arguments") if isinstance(parsed.get("arguments"), dict) else {}
+            if parsed["tool_name"] == "send_email" and "to" not in args and "recipient" in args:
+                args = {**args, "to": args.pop("recipient")}
+            return parsed["tool_name"], args, str(parsed.get("assistant_message") or "")
+    except json.JSONDecodeError:
+        pass
+    return "sql_query", {"sql": raw}, ""
+
+
+@router.post("/api/query", response_model=QueryResponse)
+def run_nl_query(payload: QueryRequest, request: Request, db: Session = Depends(get_db)) -> QueryResponse:
+    """Ask Groq to choose sql_query or send_email, enforce firewall rules, and execute allowed reads."""
+    policy = request.app.state.policy
+    prompt = payload.prompt.strip()
+    pre_req = ToolCallInput("sql_query", {}, "sandbox", prompt, "ai-assistant")
+    if is_killed(db):
+        audited = record_verdict_audit(db, pre_req, GuardVerdict("BLOCKED", "KILL_SWITCH_ACTIVE", "Global kill switch is active"))
+        return QueryResponse(decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql="", audit_id=audited.audit_id, curr_hash=audited.curr_hash)
+    pre_hits = scan_input_text(prompt, policy.scanners, field="input_text")
+    if pre_hits:
+        audited = record_verdict_audit(db, pre_req, GuardVerdict("BLOCKED", pre_hits[0].rule_id, pre_hits[0].message, findings=pre_hits))
+        return QueryResponse(decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql="", audit_id=audited.audit_id, curr_hash=audited.curr_hash)
+
+    tool_name, args, summary = _ask_groq_tool(prompt, db, policy.sandbox.groq_api_key, policy.sandbox.model)
+    call = ToolCallInput(tool_name, args, "sandbox", prompt, "ai-assistant")
+    raw_sql = str(args.get("sql") or "")
+    verdict = evaluate_request(db, policy, call, record_audit=(tool_name != "sql_query"))
+    if tool_name != "sql_query":
+        return QueryResponse(
+            tool_name=tool_name, arguments=args, assistant_message=summary or verdict.reason,
+            decision=verdict.decision, rule_triggered=verdict.rule_triggered, generated_sql="",
+            audit_id=verdict.audit_id, curr_hash=verdict.curr_hash, approval_id=verdict.approval_id,
+        )
+
+    safe_sql = (verdict.sanitized_arguments or {}).get("sql", "")
+    if verdict.decision != "ALLOWED" or not safe_sql.strip():
+        audited = record_verdict_audit(db, call, verdict)
+        return QueryResponse(
+            tool_name="sql_query", arguments=args, assistant_message=summary or verdict.reason,
+            decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql=raw_sql,
+            audit_id=audited.audit_id, curr_hash=audited.curr_hash, approval_id=audited.approval_id,
+        )
+
+    try:
+        rows: list[dict[str, Any]] = [dict(r) for r in db.execute(text(safe_sql)).mappings().all()]
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=f"Query execution failed: {exc.orig}") from exc
+
+    out_req = ToolCallInput("sql_query", {"sql": safe_sql}, "sandbox", prompt, "ai-assistant")
+    out_verdict = scan_outbound_output(db, policy, json.dumps(rows, default=str), req=out_req, record_audit=False)
+    if out_verdict.decision != "ALLOWED":
+        audited = record_verdict_audit(db, out_req, out_verdict)
+        return QueryResponse(
+            tool_name="sql_query", arguments={"sql": safe_sql}, assistant_message=out_verdict.reason,
+            decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql=safe_sql,
+            audit_id=audited.audit_id, curr_hash=audited.curr_hash,
+        )
+
+    audited = record_verdict_audit(db, out_req, verdict)
+    return QueryResponse(
+        tool_name="sql_query", arguments={"sql": safe_sql}, assistant_message=summary or f"Returned {len(rows)} row(s)",
+        decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql=safe_sql,
+        rows=rows, audit_id=audited.audit_id, curr_hash=audited.curr_hash,
+    )
+
+
+@router.post("/api/sandbox/run-approval/{approval_id}", response_model=ExecuteApprovalResponse)
+def approve_and_execute(approval_id: int, request: Request, db: Session = Depends(get_db)) -> ExecuteApprovalResponse:
+    """Approve (if PENDING), verify/consume the HITL grant once, and execute the SQL or deliver the email."""
+    row = db.get(ApprovalRequest, approval_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Approval #{approval_id} not found")
+    if row.status in {"DENIED", "CONSUMED"}:
+        raise HTTPException(status_code=409, detail=f"Approval #{approval_id} is already {row.status}")
+
+    if row.status == "PENDING":
+        row.status = "APPROVED"
+        row.reviewer_note = row.reviewer_note or "Approved & executed via console"
+        row.decided_at = datetime.now(timezone.utc)
+        append_audit_log(
+            db, user_prompt=row.user_prompt, generated_sql=row.generated_sql, decision="APPROVED",
+            rule_triggered="HITL_APPROVED", protocol=row.protocol, tool_name=row.tool_name,
+            actor=row.actor, request_payload=row.request_payload,
+        )
+
+    args = json.loads(row.request_payload or "{}") if row.request_payload else ({"sql": row.generated_sql} if row.generated_sql else {})
+    verdict = evaluate_request(db, request.app.state.policy, ToolCallInput(row.tool_name, args, row.protocol, row.user_prompt, row.actor, approval_id=row.id))
+    if verdict.decision != "ALLOWED":
+        db.refresh(row)
+        return ExecuteApprovalResponse(approval=row, decision=verdict.decision, rule_triggered=verdict.rule_triggered, audit_id=verdict.audit_id, message=verdict.reason)
+
+    affected, sent_payload, msg = 0, None, "Executed approved action"
+    if row.tool_name == "send_email":
+        email_row = EmailMessage(
+            recipient=str(args.get("to") or args.get("recipient") or "unknown@example.com"),
+            subject=str(args.get("subject") or "(No subject)"),
+            body=str(args.get("body") or ""),
+            status="SENT", actor=row.actor, approval_id=row.id,
+        )
+        db.add(email_row)
+        db.commit()
+        db.refresh(email_row)
+        sent_payload = {
+            "id": email_row.id, "recipient": email_row.recipient, "subject": email_row.subject,
+            "body": email_row.body, "status": email_row.status, "actor": email_row.actor,
+            "approval_id": email_row.approval_id, "created_at": email_row.created_at.isoformat(),
+        }
+        msg = f"Email sent to {email_row.recipient}"
+    elif row.generated_sql.strip():
+        res = db.execute(text(row.generated_sql))
+        db.commit()
+        affected = int(res.rowcount or 0)
+        msg = f"SQL executed ({affected} row(s) updated)"
+
+    db.refresh(row)
+    return ExecuteApprovalResponse(approval=row, decision=verdict.decision, rule_triggered=verdict.rule_triggered, audit_id=verdict.audit_id, affected_rows=affected, sent_email=sent_payload, message=msg)

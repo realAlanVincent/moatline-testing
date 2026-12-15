@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import PolicyConfig, get_settings, load_policy, parse_cors_origins
 from app.db import init_db, make_session_factory
-from app.routes import approvals, audit, control, evaluate, health, sandbox
+from app.routes import approvals, assistant, audit, control, evaluate, health, sandbox
 
 
 def create_app(
@@ -48,7 +48,7 @@ def create_app(
         allow_headers=["*"],
     )
 
-    for router in (health.router, evaluate.router, control.router, audit.router, approvals.router, sandbox.router):
+    for router in (health.router, evaluate.router, control.router, audit.router, approvals.router, sandbox.router, assistant.router):
         fastapi_app.include_router(router)
     return fastapi_app
 

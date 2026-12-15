@@ -2,7 +2,7 @@
 
 A clean, modular AI agent security firewall and tamper-evident audit console.
 
-`moatline` inspects agent tool calls before execution through a 5-step pipeline (**Kill Switch → Threat Scanner → HITL Replay → Tool & SQL AST Firewall → SHA-256 Audit Chain**) and surfaces live controls in a 4-tab React dashboard with dark and light modes.
+`moatline` inspects agent tool calls before execution through a 5-step pipeline (**Kill Switch → Threat Scanner → HITL Replay → Tool & SQL AST Firewall → SHA-256 Audit Chain**) and surfaces live controls in a 5-tab React dashboard with dark and light modes.
 
 ---
 
@@ -20,8 +20,8 @@ A clean, modular AI agent security firewall and tamper-evident audit console.
 
 - `backend/app/` — One-file-one-job FastAPI backend (`config.py`, `auth.py`, `db.py`, `models.py`, `schemas.py`, `main.py`, `firewall/`, `routes/`).
 - `api/index.py` & `vercel.json` — All-in-one Vercel deployment config (Vite frontend + FastAPI Python serverless backend).
-- `frontend/src/` — Clean 4-tab React + Vite console (`Overview`, `Approvals`, `Audit Log`, and `Demo Lab`).
-- `moatline.yaml` — Gateway policy (`tools.default_action: deny`, `sql_query` allowlisted over `orders`, `UPDATE` intercepted for HITL).
+- `frontend/src/` — Clean 5-tab React + Vite console (`Overview`, `Approvals`, `Audit Log`, `Database`, and `Demo Lab`).
+- `moatline.yaml` — Gateway policy (`tools.default_action: deny`, `sql_query` allowlisted over `orders`/`users`/`emails`, `send_email` & `UPDATE` intercepted for HITL).
 - `CODE_MAP.md` — 1-page file-by-file architecture cheat sheet.
 
 ---
@@ -82,7 +82,9 @@ docker compose up -d --build
 | `GET /api/approvals` | Public | List HITL approvals (`PENDING`, `APPROVED`, `DENIED`, `CONSUMED`) |
 | `POST /api/approvals/{id}/approve\|deny` | When configured | Approve or deny a `PENDING` HITL request |
 | `POST /api/sandbox/seed\|tamper\|reset` | When configured | Seed traffic, simulate DB tamper (`409` if already tampered), or reset DB |
-| `POST /api/query` | When configured | Optional Groq NL-to-SQL sandbox query |
+| `GET /api/sandbox/data` | When configured | Return seeded `users`, `orders`, and delivered `emails` |
+| `POST /api/sandbox/run-approval/{id}` | When configured | Approve (if needed), consume single-use HITL grant, and execute SQL / send email |
+| `POST /api/query` | When configured | Groq AI assistant (`sql_query` + `send_email`) enforced through firewall |
 
 ---
 

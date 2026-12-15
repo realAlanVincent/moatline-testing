@@ -1,6 +1,7 @@
 """Integration tests for FastAPI gateway endpoints.
 Tests kill switch, /v1/evaluate, /v1/scan-output, approvals, audit logs, auth, and /api/sandbox/*."""
 
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -54,7 +55,7 @@ def test_sandbox_lifecycle_kill_switch_hitl_and_tamper(tmp_path: Path):
 
         replay = client.post("/v1/evaluate", json={
             "tool_name": approval["tool_name"],
-            "arguments": {"sql": approval["generated_sql"]},
+            "arguments": json.loads(approval["request_payload"]),
             "protocol": approval["protocol"],
             "approval_id": approval["id"],
         })
@@ -86,6 +87,37 @@ def test_sandbox_lifecycle_kill_switch_hitl_and_tamper(tmp_path: Path):
         assert reset.status_code == 200
         assert reset.json()["chain_valid"] is True
         assert client.get("/api/audit/verify").json() == {"valid": True, "broken_id": None, "tampered_ids": [], "total_logs": 0}
+
+
+def test_users_seed_and_send_email_hitl_execution(tmp_path: Path):
+    app = _make_app(tmp_path, "moatline.yaml")
+    with TestClient(app) as client:
+        data = client.get("/api/sandbox/data")
+        assert data.status_code == 200
+        assert len(data.json()["users"]) == 10
+        assert len(data.json()["orders"]) == 10
+        assert "@" in data.json()["users"][0]["email"]
+
+        # Querying allowlisted users table succeeds
+        users_q = client.post("/v1/evaluate", json={"tool_name": "sql_query", "arguments": {"sql": "SELECT id, name, email FROM users LIMIT 10"}})
+        assert users_q.status_code == 200
+        assert users_q.json()["decision"] == "ALLOWED"
+
+        # Secret inside an outbound email body is blocked immediately before HITL
+        leaked = client.post("/v1/evaluate", json={"tool_name": "send_email", "arguments": {"to": "a@b.com", "subject": "Key", "body": "sk-liveSecretToken1234567890abcdef"}})
+        assert leaked.json()["decision"] == "BLOCKED"
+        assert leaked.json()["rule_triggered"] == "SECRET_API_KEY"
+
+        # Clean send_email triggers HITL approval, then approve+run delivers into emails table
+        paused = client.post("/v1/evaluate", json={"tool_name": "send_email", "input_text": "Email Alice Chen", "arguments": {"to": "alice.chen@acme-ai.io", "subject": "Hi Alice", "body": "Thanks for your order!"}})
+        assert paused.json()["decision"] == "REQUIRE_APPROVAL"
+        approval_id = paused.json()["approval_id"]
+
+        executed = client.post(f"/api/sandbox/run-approval/{approval_id}", json={})
+        assert executed.status_code == 200
+        assert executed.json()["decision"] == "ALLOWED"
+        assert executed.json()["sent_email"]["recipient"] == "alice.chen@acme-ai.io"
+        assert len(client.get("/api/sandbox/data").json()["emails"]) == 1
 
 
 def test_api_key_authentication(tmp_path: Path):
