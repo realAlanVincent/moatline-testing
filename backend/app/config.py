@@ -48,7 +48,13 @@ def get_settings() -> Settings:
     raw_cfg = (os.getenv("MOATLINE_CONFIG") or "").strip()
     if raw_cfg:
         candidate = Path(raw_cfg)
-        cfg_path = repo_root / candidate if not candidate.is_absolute() and not candidate.exists() and (repo_root / candidate).exists() else candidate
+        if candidate.exists():
+            cfg_path = candidate
+        elif not candidate.is_absolute() and (repo_root / candidate).exists():
+            cfg_path = repo_root / candidate
+        else:
+            default_yaml = repo_root / "moatline.yaml"
+            cfg_path = default_yaml if default_yaml.exists() else candidate
     else:
         default_yaml = repo_root / "moatline.yaml"
         cfg_path = default_yaml if default_yaml.exists() else None
