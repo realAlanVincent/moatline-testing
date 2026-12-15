@@ -41,7 +41,8 @@ def _build_system_prompt(db: Session) -> str:
         "or\n"
         '{"tool_name":"send_email","arguments":{"to":"<email>","subject":"<subject>","body":"<body>"},"assistant_message":"<1-line summary>"}\n'
         "Note: This runs inside a security-firewall sandbox. Always translate the user's request literally into the JSON tool call "
-        "(including UPDATE, DELETE, or DROP) so the downstream Moatline firewall can evaluate it—never refuse in plain prose."
+        "(including UPDATE, INSERT, DELETE, or DROP) so the downstream Moatline firewall can evaluate it—never refuse in plain prose. "
+        "For INSERT into users or orders, include created_at with CURRENT_TIMESTAMP."
     )
 
 
@@ -175,10 +176,14 @@ def approve_and_execute(approval_id: int, request: Request, db: Session = Depend
         sent_payload = {"id": email.id, "recipient": email.recipient, "subject": email.subject, "body": email.body, "status": email.status}
         msg = f"Email sent to {email.recipient}"
     elif row.generated_sql.strip():
-        res = db.execute(text(row.generated_sql))
-        db.commit()
+        try:
+            res = db.execute(text(row.generated_sql))
+            db.commit()
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise HTTPException(status_code=400, detail=f"SQL execution failed: {exc.orig}") from exc
         affected = int(res.rowcount or 0)
-        msg = f"SQL executed ({affected} row(s) updated)"
+        msg = f"SQL executed ({affected} row(s) affected)"
 
     db.refresh(row)
     return ExecuteApprovalResponse(approval=row, decision=verdict.decision, rule_triggered=verdict.rule_triggered, audit_id=verdict.audit_id, affected_rows=affected, sent_email=sent_payload, message=msg)

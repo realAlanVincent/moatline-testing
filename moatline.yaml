@@ -57,6 +57,7 @@ approvals:
   intercept_rules:
     - TOOL_REQUIRE_APPROVAL
     - SQL_NON_SELECT_UPDATE
+    - SQL_NON_SELECT_INSERT
 
 sandbox:
   groq_api_key: "${GROQ_API_KEY:-}"
