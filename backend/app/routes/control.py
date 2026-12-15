@@ -3,7 +3,7 @@ Registered in main.py and consumed by the frontend TopBar and OverviewPage."""
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
@@ -11,7 +11,9 @@ from app.auth import configured_api_key, require_api_key
 from app.db import get_db
 from app.firewall.kill_switch import is_killed, set_killed
 from app.models import ApprovalRequest, AuditLog
-from app.schemas import KillSwitchRequest, StatsResponse, StatusResponse
+from app.routes.approvals import list_approvals
+from app.routes.audit import list_logs, verify_audit_chain
+from app.schemas import DashboardResponse, KillSwitchRequest, StatsResponse, StatusResponse
 
 router = APIRouter(prefix="/api", tags=["control"])
 
@@ -80,4 +82,24 @@ def get_stats(db: Session = Depends(get_db)) -> StatsResponse:
         pending_approvals=pending,
         block_rate=round((blocked / total) * 100.0, 2) if total else 0.0,
         avg_latency_ms=round(float(row.avg_latency or 0.0), 4),
+    )
+
+
+@router.get("/dashboard", response_model=DashboardResponse)
+def get_dashboard(
+    request: Request,
+    decision: str | None = Query(default=None),
+    q: str | None = Query(default=None),
+    approval_status: str | None = Query(default="PENDING"),
+    db: Session = Depends(get_db),
+) -> DashboardResponse:
+    """Return status, stats, logs, approvals, and chain verification in a single DB round-trip."""
+    app_filter = None if not approval_status or approval_status.upper() == "ALL" else approval_status
+    return DashboardResponse(
+        status=get_status(request, db),
+        stats=get_stats(db),
+        logs=list_logs(limit=100, offset=0, decision=decision, protocol=None, q=q, db=db),
+        approvals=list_approvals(status=app_filter, db=db),
+        approved_queue=list_approvals(status="APPROVED", db=db),
+        chain=verify_audit_chain(db),
     )

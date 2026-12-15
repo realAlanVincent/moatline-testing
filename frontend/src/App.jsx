@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  fetchApprovals, fetchLogs, fetchStats, fetchStatus, getStoredApiKey,
+  fetchDashboard, getStoredApiKey,
   resetSandbox, seedSandbox, setStoredApiKey, toggleKillSwitch, verifyAuditChain,
 } from "./api";
 import LogModal from "./components/LogModal";
@@ -41,31 +41,25 @@ export default function App() {
   }, []);
 
   const fetchAllData = useCallback(async () => {
-    const st = await Promise.allSettled([fetchStatus()]).then((r) => r[0]);
-    if (st.status !== "fulfilled") {
-      return { st, stat: st, lg: st, app: st, appOk: st, ch: st };
+    try {
+      const data = await fetchDashboard({ decision: filters.decision, q: filters.q, approvalStatus: approvalFilter });
+      return { ok: true, data };
+    } catch {
+      return { ok: false, data: null };
     }
-    const [stat, lg, app, appOk, ch] = await Promise.allSettled([
-      fetchStats(),
-      fetchLogs({ limit: 100, decision: filters.decision, q: filters.q }),
-      fetchApprovals(approvalFilter),
-      fetchApprovals("APPROVED"),
-      verifyAuditChain(),
-    ]);
-    return { st, stat, lg, app, appOk, ch };
   }, [filters, approvalFilter]);
 
-  const applyData = useCallback(({ st, stat, lg, app, appOk, ch }) => {
-    setStatus(
-      st.status === "fulfilled"
-        ? st.value
-        : { status: "offline", killed: false, sandbox_enabled: false, auth_required: false }
-    );
-    if (stat.status === "fulfilled") setStats(stat.value);
-    if (lg.status === "fulfilled") setLogs(lg.value);
-    if (app.status === "fulfilled") setApprovals(app.value);
-    if (appOk.status === "fulfilled") setApprovedQueue(appOk.value);
-    if (ch.status === "fulfilled") setChainResult(ch.value);
+  const applyData = useCallback(({ ok, data }) => {
+    if (!ok || !data) {
+      setStatus({ status: "offline", killed: false, sandbox_enabled: false, auth_required: false });
+    } else {
+      setStatus(data.status);
+      setStats(data.stats);
+      setLogs(data.logs);
+      setApprovals(data.approvals);
+      setApprovedQueue(data.approved_queue);
+      setChainResult(data.chain);
+    }
     setBusy((b) => ({ ...b, load: false }));
   }, []);
 

@@ -8,7 +8,6 @@ from typing import Any
 from fastapi import Request
 from sqlalchemy import Engine, bindparam, create_engine, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import NullPool
 
 from app.models import Base, Order
 
@@ -36,7 +35,7 @@ def create_db_engine(database_url: str) -> Engine:
     if database_url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
     elif os.getenv("VERCEL"):
-        kwargs["poolclass"] = NullPool
+        kwargs.update({"pool_pre_ping": True, "pool_size": 2, "max_overflow": 3})
     else:
         kwargs["pool_pre_ping"] = True
     return create_engine(database_url, connect_args=connect_args, **kwargs)

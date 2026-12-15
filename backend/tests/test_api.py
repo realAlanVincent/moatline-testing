@@ -46,6 +46,11 @@ def test_sandbox_lifecycle_kill_switch_hitl_and_tamper(tmp_path: Path):
         assert seed.json()["chain_valid"] is True
         assert seed.json()["pending_approvals_created"] >= 1
 
+        dash = client.get("/api/dashboard?approval_status=PENDING")
+        assert dash.status_code == 200
+        assert dash.json()["stats"]["total_logs"] == seed.json()["total_logs"]
+        assert dash.json()["chain"]["valid"] is True
+
         # 2. Approve pending HITL request and replay once
         pending = client.get("/api/approvals?status=PENDING").json()
         approval = pending[0]

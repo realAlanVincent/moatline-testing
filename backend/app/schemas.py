@@ -172,3 +172,12 @@ class SandboxResetResponse(BaseModel):
     approvals_cleared: int
     killed: bool
     chain_valid: bool
+
+
+class DashboardResponse(BaseModel):
+    status: StatusResponse
+    stats: StatsResponse
+    logs: list[AuditLogEntry]
+    approvals: list[ApprovalEntry]
+    approved_queue: list[ApprovalEntry]
+    chain: AuditVerifyResponse

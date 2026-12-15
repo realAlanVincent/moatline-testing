@@ -50,6 +50,13 @@ export function fetchStatus() {
   return apiFetch("/api/status");
 }
 
+export function fetchDashboard({ decision = "ALL", q = "", approvalStatus = "PENDING" } = {}) {
+  const params = new URLSearchParams({ approval_status: approvalStatus || "ALL" });
+  if (decision && decision !== "ALL") params.set("decision", decision);
+  if (q && q.trim()) params.set("q", q.trim());
+  return apiFetch(`/api/dashboard?${params.toString()}`);
+}
+
 export function toggleKillSwitch(killed) {
   return apiFetch("/api/kill-switch", { method: "POST", body: JSON.stringify({ killed: Boolean(killed) }) });
 }
