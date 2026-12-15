@@ -62,7 +62,6 @@ class KillSwitchRequest(BaseModel):
 class StatusResponse(BaseModel):
     status: str
     killed: bool
-    sandbox_enabled: bool = False
     auth_required: bool = False
 
 

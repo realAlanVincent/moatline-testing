@@ -1,6 +1,6 @@
 /*
- * Sandbox Demo Lab page combining Seed/Reset controls, 4-button AttackTester, TamperTester, and optional NL-to-SQL.
- * Completely hidden from navigation when sandbox_enabled is false (Zero-Trust mode).
+ * Demo Lab page combining Seed/Reset controls, 4-button AttackTester, TamperTester, and optional NL-to-SQL.
+ * Rendered by App.jsx when the Demo Lab tab is active.
  */
 
 import { Sparkles } from "lucide-react";

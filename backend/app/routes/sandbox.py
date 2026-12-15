@@ -33,13 +33,7 @@ _SQL_SYSTEM_PROMPT = (
 )
 
 
-def require_sandbox(request: Request) -> None:
-    """Block all sandbox routes with 403 Forbidden unless sandbox.enabled is true."""
-    if not request.app.state.policy.sandbox.enabled:
-        raise HTTPException(status_code=403, detail="Sandbox routes are disabled in zero-trust mode.")
-
-
-router = APIRouter(tags=["sandbox"], dependencies=[Depends(require_sandbox), Depends(require_api_key)])
+router = APIRouter(tags=["sandbox"], dependencies=[Depends(require_api_key)])
 
 
 def _generate_sql_with_groq(prompt: str, api_key: str | None, model: str) -> str:

@@ -1,4 +1,4 @@
-"""Integration tests for FastAPI gateway endpoints across Zero-Trust and Sandbox modes.
+"""Integration tests for FastAPI gateway endpoints.
 Tests kill switch, /v1/evaluate, /v1/scan-output, approvals, audit logs, auth, and /api/sandbox/*."""
 
 from pathlib import Path
@@ -18,27 +18,21 @@ def _make_app(tmp_path: Path, yaml_name: str, *, api_key: str | None = None):
     return create_app(policy=policy, session_factory=sf, api_key=api_key)
 
 
-def test_zero_trust_blocks_tools_and_forbids_sandbox(tmp_path: Path):
+def test_policy_redaction_and_default_tool_deny(tmp_path: Path):
     app = _make_app(tmp_path, "moatline.yaml")
     with TestClient(app) as client:
-        assert client.get("/api/status").json()["sandbox_enabled"] is False
-        assert client.post("/api/sandbox/seed", json={}).status_code == 403
-        assert client.post("/api/sandbox/tamper", json={}).status_code == 403
-        assert client.post("/api/sandbox/reset", json={}).status_code == 403
-        assert client.post("/api/query", json={"prompt": "show orders"}).status_code == 403
-
         policy_json = client.get("/api/policy").json()
         assert "groq_api_key" not in policy_json.get("sandbox", {})
         assert "database_url" not in policy_json.get("sandbox", {})
 
-        eval_res = client.post("/v1/evaluate", json={"tool_name": "sql_query", "arguments": {"sql": "SELECT * FROM orders"}})
+        eval_res = client.post("/v1/evaluate", json={"tool_name": "shell_exec", "arguments": {"cmd": "ls"}})
         assert eval_res.status_code == 200
         assert eval_res.json()["decision"] == "BLOCKED"
         assert eval_res.json()["rule_triggered"] == "TOOL_DENIED_DEFAULT"
 
 
 def test_sandbox_lifecycle_kill_switch_hitl_and_tamper(tmp_path: Path):
-    app = _make_app(tmp_path, "moatline.sandbox.yaml")
+    app = _make_app(tmp_path, "moatline.yaml")
     with TestClient(app) as client:
         # 1. Seed & verify chain
         seed = client.post("/api/sandbox/seed", json={})
@@ -95,7 +89,7 @@ def test_sandbox_lifecycle_kill_switch_hitl_and_tamper(tmp_path: Path):
 
 
 def test_api_key_authentication(tmp_path: Path):
-    app = _make_app(tmp_path, "moatline.sandbox.yaml", api_key="secret-token")
+    app = _make_app(tmp_path, "moatline.yaml", api_key="secret-token")
     with TestClient(app) as client:
         assert client.get("/api/status").json()["auth_required"] is True
         assert client.post("/v1/evaluate", json={"tool_name": "sql_query", "arguments": {"sql": "SELECT * FROM orders LIMIT 1"}}).status_code == 401

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Single-command launcher starting Postgres (if local), FastAPI backend, and Vite frontend.
-Run via `python3 start.py` (Sandbox Lab ON) or `python3 start.py --zero-trust` (Production mode)."""
+Run via `python3 start.py`."""
 
 import argparse
 import json
@@ -114,9 +114,6 @@ def _http_ok(url: str) -> dict | bool:
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parse CLI options for start.py."""
     parser = argparse.ArgumentParser(description="Start Moatline FastAPI gateway and React console.")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--sandbox", action="store_true", help="Use moatline.sandbox.yaml (Demo Lab ON; default).")
-    mode.add_argument("--zero-trust", action="store_true", help="Use moatline.yaml (Zero-Trust mode; Demo Lab OFF).")
     parser.add_argument("--config", default=None, help="Explicit path to policy YAML file.")
     parser.add_argument("--api-port", type=int, default=8000, help="FastAPI port (default: 8000).")
     parser.add_argument("--ui-port", type=int, default=5173, help="Vite UI port (default: 5173).")
@@ -124,16 +121,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 def resolve_config_path(args: argparse.Namespace, env: dict[str, str]) -> Path:
-    """Resolve active policy YAML path from CLI flags or MOATLINE_CONFIG."""
+    """Resolve active policy YAML path from --config, MOATLINE_CONFIG, or moatline.yaml."""
     if args.config:
         return Path(args.config)
-    if args.zero_trust:
-        return ROOT_DIR / "moatline.yaml"
-    if args.sandbox:
-        return ROOT_DIR / "moatline.sandbox.yaml"
     if existing := env.get("MOATLINE_CONFIG", "").strip():
         return Path(existing)
-    return ROOT_DIR / "moatline.sandbox.yaml"
+    return ROOT_DIR / "moatline.yaml"
 
 
 def _stop_procs(procs: list[subprocess.Popen]) -> None:
@@ -205,8 +198,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         _stop_procs(procs)
         sys.exit(0 if stop else "Error: Timed out waiting for servers.")
 
-    mode_str = "sandbox (Demo Lab ON)" if status_data.get("sandbox_enabled") else "zero-trust (Demo Lab OFF)"
-    print(f"\nmoatline is running:\n  UI:     http://localhost:{args.ui_port}\n  API:    http://localhost:{args.api_port}\n  Policy: {cfg_path.name} ({mode_str})\nPress Ctrl+C to stop.\n")
+    print(f"\nmoatline is running:\n  UI:     http://localhost:{args.ui_port}\n  API:    http://localhost:{args.api_port}\n  Policy: {cfg_path.name}\nPress Ctrl+C to stop.\n")
 
     while not stop and all(p.poll() is None for p in procs):
         time.sleep(0.2)

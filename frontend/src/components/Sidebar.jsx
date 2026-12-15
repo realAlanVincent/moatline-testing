@@ -1,12 +1,12 @@
 /*
- * 4-tab navigation sidebar: Overview, Approvals, Audit Log, and Sandbox-only Demo Lab.
- * Rendered by App.jsx; hides Demo Lab completely in Zero-Trust mode.
+ * 4-tab navigation sidebar: Overview, Approvals, Audit Log, and Demo Lab.
+ * Rendered by App.jsx.
  */
 
 import { Activity, FileCheck2, FlaskConical, RefreshCw, ScrollText } from "lucide-react";
 import { MoatlineLogo } from "./Badge";
 
-export default function Sidebar({ activeTab, onSelectTab, stats, sandboxEnabled, onRefresh, refreshing }) {
+export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refreshing }) {
   const consoleTabs = [
     { id: "overview", label: "Overview", icon: Activity, count: null, amber: false },
     {
@@ -48,7 +48,7 @@ export default function Sidebar({ activeTab, onSelectTab, stats, sandboxEnabled,
           <MoatlineLogo size={30} />
           <div>
             <div className="brand-name">moatline</div>
-            <div className="brand-sub">{sandboxEnabled ? "Sandbox Mode" : "Zero-Trust Mode"}</div>
+            <div className="brand-sub">Security Gateway</div>
           </div>
         </div>
       </div>
@@ -57,12 +57,8 @@ export default function Sidebar({ activeTab, onSelectTab, stats, sandboxEnabled,
         <div className="nav-section">Console</div>
         {consoleTabs.map(renderBtn)}
 
-        {sandboxEnabled && (
-          <>
-            <div className="nav-section" style={{ marginTop: "10px" }}>Testing</div>
-            {renderBtn({ id: "lab", label: "Demo Lab", icon: FlaskConical, count: "SANDBOX", amber: false })}
-          </>
-        )}
+        <div className="nav-section" style={{ marginTop: "10px" }}>Testing</div>
+        {renderBtn({ id: "lab", label: "Demo Lab", icon: FlaskConical, count: null, amber: false })}
       </nav>
 
       <div className="sidebar-footer">

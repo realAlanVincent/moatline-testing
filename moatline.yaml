@@ -1,4 +1,4 @@
-# Moatline Zero-Trust Default Policy (Production)
+# Moatline Gateway Policy
 version: "1"
 
 scanners:
@@ -8,8 +8,13 @@ scanners:
   disabled_rules: []
 
 tools:
-  default_action: deny # Zero-trust: tools must be explicitly allowlisted
-  rules: {}
+  default_action: deny # Tools must be explicitly allowlisted below
+  rules:
+    sql_query:
+      action: allow
+      validators:
+        - sql_firewall
+      sql_argument: sql
 
 sql_firewall:
   enabled: true
@@ -19,7 +24,8 @@ sql_firewall:
   allowed_operations:
     - select
   allowed_schemas: []
-  allowed_tables: []
+  allowed_tables:
+    - orders
   blocked_tables:
     - audit_logs
     - approval_requests
@@ -39,16 +45,16 @@ sql_firewall:
     - dblink_exec
     - inet_client_addr
     - inet_server_addr
-  max_limit: 100
+  max_limit: 1000
   require_limit: false
 
 approvals:
   enabled: true
   intercept_rules:
     - TOOL_REQUIRE_APPROVAL
+    - SQL_NON_SELECT_UPDATE
 
 sandbox:
-  enabled: false
   groq_api_key: "${GROQ_API_KEY:-}"
   database_url: "${DATABASE_URL:-sqlite:///./moatline.db}"
   model: "openai/gpt-oss-120b"

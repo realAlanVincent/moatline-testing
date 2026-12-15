@@ -24,7 +24,7 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 | `api/index.py` | Vercel Python serverless entrypoint exporting the FastAPI `app` from `backend/app/main.py`. |
 | `backend/app/__init__.py` | Marks `app` as a Python package. |
 | `backend/app/main.py` | Creates the FastAPI app, attaches CORS middleware, mounts all routers, and initializes the DB on startup. |
-| `backend/app/config.py` | Loads environment settings (`.env` / env vars) and parses/validates `moatline.yaml` or `moatline.sandbox.yaml`. |
+| `backend/app/config.py` | Loads environment settings (`.env` / env vars) and parses/validates `moatline.yaml`. |
 | `backend/app/auth.py` | Enforces optional `X-API-Key` header verification using constant-time `hmac.compare_digest`. |
 | `backend/app/db.py` | Creates the SQLAlchemy engine/session factory, yields request sessions (`get_db`), creates missing tables, and seeds demo `orders`. |
 | `backend/app/models.py` | Defines the 4 SQLAlchemy ORM tables: `SystemState`, `Order`, `AuditLog`, and `ApprovalRequest`. |
@@ -42,7 +42,7 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 | `backend/app/routes/control.py` | Serves `/api/status`, `/api/dashboard`, `/api/kill-switch`, sanitized `/api/policy`, and `/api/stats`. |
 | `backend/app/routes/audit.py` | Serves filtered `/api/logs` queries and full chain verification at `/api/audit/verify`. |
 | `backend/app/routes/approvals.py` | Lists `/api/approvals` and handles operator `/approve` and `/deny` actions logged to the audit chain. |
-| `backend/app/routes/sandbox.py` | Exposes sandbox-only `/api/sandbox/{seed,tamper,reset}` and `/api/query` routes (`403` in Zero-Trust; `409` on re-tamper). |
+| `backend/app/routes/sandbox.py` | Exposes `/api/sandbox/{seed,tamper,reset}` and `/api/query` demo routes (`409` on re-tamper). |
 
 ---
 
@@ -56,7 +56,7 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 | `frontend/src/utils.js` | Formats timestamps, truncates SHA-256 hashes, pretty-prints JSON, and maps decisions to badge colors. |
 | `frontend/src/components/Badge.jsx` | Renders semantic `Badge` pills, `CopyButton`, and the Moatline SVG logo. |
 | `frontend/src/components/TopBar.jsx` | Top bar showing `ACTIVE/HALTED` status, **Verify Chain**, optional **API Key**, **Dark/Light** toggle, and **Kill Switch**. |
-| `frontend/src/components/Sidebar.jsx` | Left navigation sidebar for the 4 tabs (`Overview`, `Approvals`, `Audit Log`, and sandbox-only `Demo Lab`). |
+| `frontend/src/components/Sidebar.jsx` | Left navigation sidebar for the 4 tabs (`Overview`, `Approvals`, `Audit Log`, `Demo Lab`). |
 | `frontend/src/components/LogModal.jsx` | Modal inspecting a clicked audit row's prompt, SQL, JSON payload, and `prev_hash -> curr_hash` link with Copy buttons. |
 | `frontend/src/components/SeedResetBar.jsx` | Step 1 sandbox action bar with **Seed Demo Traffic**, **Reset DB**, and chain integrity badge. |
 | `frontend/src/components/AttackTester.jsx` | Step 2 4-card attack simulator (`Safe SELECT`, `SQL DROP`, `Secret/PII Leak`, `HITL UPDATE` + one-time replay) with plain-English verdicts. |
@@ -64,7 +64,7 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 | `frontend/src/pages/OverviewPage.jsx` | Displays 4 icon KPI cards, a CSS decision breakdown bar, and the 10-row recent activity table. |
 | `frontend/src/pages/ApprovalsPage.jsx` | Displays `PENDING/APPROVED/DENIED/CONSUMED` requests with proposed SQL, fingerprint, Copy buttons, and **Approve/Deny** actions. |
 | `frontend/src/pages/AuditLogPage.jsx` | Searchable audit table with segmented decision filters, hash links, and a red alert banner highlighting all tampered rows. |
-| `frontend/src/pages/LabPage.jsx` | Assembles `SeedResetBar`, `AttackTester`, `TamperTester`, and optional NL-to-SQL playground (hidden in Zero-Trust mode). |
+| `frontend/src/pages/LabPage.jsx` | Assembles `SeedResetBar`, `AttackTester`, `TamperTester`, and optional NL-to-SQL playground. |
 | `frontend/src/styles/theme.css` | Defines dark and light CSS custom properties, typography, and reset rules. |
 | `frontend/src/styles/layout.css` | Defines the sidebar, glassmorphic sticky top bar, main container, and responsive layout rules. |
 | `frontend/src/styles/ui.css` | Styles cards, CSS ratio bars, segmented controls, preset cards, badges, buttons, tables, banners, and modal dialogs. |

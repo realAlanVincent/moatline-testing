@@ -51,7 +51,7 @@ export default function App() {
 
   const applyData = useCallback(({ ok, data }) => {
     if (!ok || !data) {
-      setStatus({ status: "offline", killed: false, sandbox_enabled: false, auth_required: false });
+      setStatus({ status: "offline", killed: false, auth_required: false });
     } else {
       setStatus(data.status);
       setStats(data.stats);
@@ -146,22 +146,18 @@ export default function App() {
     notify(saved ? "X-API-Key saved to sessionStorage" : "X-API-Key cleared", "emerald");
   }
 
-  const sandboxEnabled = Boolean(status?.sandbox_enabled);
-  const currentTab = activeTab === "lab" && !sandboxEnabled ? "overview" : activeTab;
-
   return (
     <div className="app-shell">
       <Sidebar
-        activeTab={currentTab}
+        activeTab={activeTab}
         onSelectTab={setActiveTab}
         stats={stats}
-        sandboxEnabled={sandboxEnabled}
         onRefresh={refreshAll}
         refreshing={busy.load}
       />
       <div className="workspace-col">
         <TopBar
-          activeTab={currentTab}
+          activeTab={activeTab}
           status={status}
           chainResult={chainResult}
           verifying={busy.verify}
@@ -194,16 +190,16 @@ export default function App() {
               <button type="button" className="btn btn-sm" onClick={() => setAuthBanner("")}>Dismiss</button>
             </div>
           )}
-          {currentTab === "overview" && (
+          {activeTab === "overview" && (
             <OverviewPage stats={stats} recentLogs={logs} loading={busy.load} onNavigate={setActiveTab} onSelectLog={setSelectedLog} />
           )}
-          {currentTab === "approvals" && (
+          {activeTab === "approvals" && (
             <ApprovalsPage approvals={approvals} statusFilter={approvalFilter} onChangeFilter={setApprovalFilter} loading={busy.load} onRefresh={refreshAll} onNotify={notify} />
           )}
-          {currentTab === "audit" && (
+          {activeTab === "audit" && (
             <AuditLogPage logs={logs} loading={busy.load} filters={filters} onChangeFilters={setFilters} chainResult={chainResult} verifying={busy.verify} onRefresh={refreshAll} onVerifyChain={handleVerifyChain} onSelectLog={setSelectedLog} />
           )}
-          {currentTab === "lab" && sandboxEnabled && (
+          {activeTab === "lab" && (
             <LabPage stats={stats} chainResult={chainResult} recentLogs={logs} approvedQueue={approvedQueue} seeding={busy.seed} resetting={busy.reset} onSeed={() => runSandboxAction("seed")} onReset={() => runSandboxAction("reset")} onRefresh={refreshAll} onNavigate={setActiveTab} onNotify={notify} />
           )}
         </main>

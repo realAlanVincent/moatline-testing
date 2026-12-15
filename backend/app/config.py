@@ -121,7 +121,6 @@ class ApprovalsConfig(StrictModel):
 
 
 class SandboxConfig(StrictModel):
-    enabled: bool = False
     groq_api_key: str | None = None
     database_url: str | None = None
     model: str = "openai/gpt-oss-120b"

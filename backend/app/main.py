@@ -26,19 +26,12 @@ def create_app(
     if session_factory is not None:
         active_sf = session_factory
     else:
-        db_url = (
-            active_policy.sandbox.database_url
-            if active_policy.sandbox.enabled and active_policy.sandbox.database_url
-            else get_settings().database_url
-        )
+        db_url = active_policy.sandbox.database_url or get_settings().database_url
         active_sf = make_session_factory(db_url)
 
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI):
-        init_db(
-            fastapi_app.state.session_factory,
-            seed_demo_orders=fastapi_app.state.policy.sandbox.enabled,
-        )
+        init_db(fastapi_app.state.session_factory, seed_demo_orders=True)
         yield
 
     fastapi_app = FastAPI(title="moatline", lifespan=lifespan)

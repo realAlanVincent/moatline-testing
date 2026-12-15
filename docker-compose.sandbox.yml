@@ -1,5 +1,0 @@
-services:
-  gateway:
-    environment:
-      MOATLINE_CONFIG: /app/moatline.sandbox.yaml
-      GROQ_API_KEY: ${GROQ_API_KEY:-demo-sandbox-no-llm-key}

@@ -59,5 +59,5 @@ def test_start_launcher_config_resolution():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
-    assert mod.resolve_config_path(mod.parse_args([]), {}) == REPO_ROOT / "moatline.sandbox.yaml"
-    assert mod.resolve_config_path(mod.parse_args(["--zero-trust"]), {}) == REPO_ROOT / "moatline.yaml"
+    assert mod.resolve_config_path(mod.parse_args([]), {}) == REPO_ROOT / "moatline.yaml"
+    assert mod.resolve_config_path(mod.parse_args(["--config", "custom.yaml"]), {}) == Path("custom.yaml")

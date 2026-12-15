@@ -24,7 +24,6 @@ def get_status(request: Request, db: Session = Depends(get_db)) -> StatusRespons
     return StatusResponse(
         status="ok",
         killed=is_killed(db),
-        sandbox_enabled=request.app.state.policy.sandbox.enabled,
         auth_required=bool(configured_api_key(request)),
     )
 
@@ -40,7 +39,6 @@ def toggle_kill_switch(
     return StatusResponse(
         status="ok",
         killed=killed,
-        sandbox_enabled=request.app.state.policy.sandbox.enabled,
         auth_required=bool(configured_api_key(request)),
     )
 

@@ -22,7 +22,7 @@ RUN pip install --no-cache-dir --no-index --find-links=/wheels -r /tmp/requireme
     rm -rf /wheels /tmp/requirements.txt
 
 COPY --chown=moatline:moatline backend ./backend
-COPY --chown=moatline:moatline moatline.yaml moatline.sandbox.yaml ./
+COPY --chown=moatline:moatline moatline.yaml ./
 
 USER moatline
 

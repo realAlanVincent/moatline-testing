@@ -22,7 +22,7 @@ def _setup_db(tmp_path: Path) -> sessionmaker:
 
 def test_hitl_pause_approve_consume_once_and_reject_tamper(tmp_path):
     sf = _setup_db(tmp_path)
-    policy = load_policy(REPO_ROOT / "moatline.sandbox.yaml", env={})
+    policy = load_policy(REPO_ROOT / "moatline.yaml", env={})
     original_args = {"sql": "UPDATE orders SET status = 'shipped' WHERE id = 1"}
     req = ToolCallInput("sql_query", original_args, "mcp", "Update order 1", "fulfillment-bot")
 
