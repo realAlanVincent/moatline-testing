@@ -1,0 +1,41 @@
+# Version control & editor metadata
+.git
+.gitignore
+.github
+.vscode
+.idea
+
+# Python virtualenvs, caches & local SQLite files
+backend/.venv
+.venv
+venv
+env
+**/__pycache__
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.db
+*.sqlite
+*.sqlite*
+
+# Node dependencies & local build output
+frontend/node_modules
+node_modules
+frontend/dist
+dist
+
+# Secrets & environment overrides
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+
+# Logs & local data
+*.log
+logs
+pgdata

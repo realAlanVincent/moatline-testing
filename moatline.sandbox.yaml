@@ -1,0 +1,62 @@
+# Moatline Sandbox Demo Policy (Security Lab enabled over `orders`)
+version: "1"
+fail_closed: true
+
+scanners:
+  enabled: true
+  scan_input: true
+  scan_output: true
+  disabled_rules: []
+
+tools:
+  default_action: deny
+  rules:
+    sql_query:
+      action: allow
+      validators:
+        - sql_firewall
+      sql_argument: sql
+
+sql_firewall:
+  enabled: true
+  dialect: postgres
+  allow_multi_statement: false
+  allow_writable_cte: false
+  allowed_operations:
+    - select
+  allowed_schemas: []
+  allowed_tables:
+    - orders
+  blocked_tables:
+    - audit_logs
+    - approval_requests
+    - system_state
+    - pg_tables
+    - pg_shadow
+    - pg_roles
+    - pg_authid
+    - pg_catalog.*
+    - information_schema.*
+  blocked_functions:
+    - pg_*
+    - lo_import
+    - lo_export
+    - dblink
+    - dblink_connect
+    - dblink_exec
+    - inet_client_addr
+    - inet_server_addr
+  max_limit: 1000
+  require_limit: false
+
+approvals:
+  enabled: true
+  intercept_rules:
+    - TOOL_REQUIRE_APPROVAL
+    - SQL_NON_SELECT_UPDATE
+
+sandbox:
+  enabled: true
+  groq_api_key: "${GROQ_API_KEY:-}"
+  database_url: "${DATABASE_URL:-sqlite:///./moatline.db}"
+  model: "openai/gpt-oss-120b"

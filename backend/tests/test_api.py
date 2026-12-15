@@ -1,0 +1,103 @@
+"""Integration tests for FastAPI gateway endpoints across Zero-Trust and Sandbox modes.
+Tests kill switch, /v1/evaluate, /v1/scan-output, approvals, audit logs, auth, and /api/sandbox/*."""
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from app.config import load_policy
+from app.db import make_session_factory
+from app.main import create_app
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+def _make_app(tmp_path: Path, yaml_name: str, *, api_key: str | None = None):
+    sf = make_session_factory(f"sqlite:///{tmp_path / (yaml_name + '.db')}")
+    policy = load_policy(REPO_ROOT / yaml_name, env={})
+    return create_app(policy=policy, session_factory=sf, api_key=api_key)
+
+
+def test_zero_trust_blocks_tools_and_forbids_sandbox(tmp_path: Path):
+    app = _make_app(tmp_path, "moatline.yaml")
+    with TestClient(app) as client:
+        assert client.get("/api/status").json()["sandbox_enabled"] is False
+        assert client.post("/api/sandbox/seed", json={}).status_code == 403
+        assert client.post("/api/sandbox/tamper", json={}).status_code == 403
+        assert client.post("/api/sandbox/reset", json={}).status_code == 403
+        assert client.post("/api/query", json={"prompt": "show orders"}).status_code == 403
+
+        policy_json = client.get("/api/policy").json()
+        assert "groq_api_key" not in policy_json.get("sandbox", {})
+        assert "database_url" not in policy_json.get("sandbox", {})
+
+        eval_res = client.post("/v1/evaluate", json={"tool_name": "sql_query", "arguments": {"sql": "SELECT * FROM orders"}})
+        assert eval_res.status_code == 200
+        assert eval_res.json()["decision"] == "BLOCKED"
+        assert eval_res.json()["rule_triggered"] == "TOOL_DENIED_DEFAULT"
+
+
+def test_sandbox_lifecycle_kill_switch_hitl_and_tamper(tmp_path: Path):
+    app = _make_app(tmp_path, "moatline.sandbox.yaml")
+    with TestClient(app) as client:
+        # 1. Seed & verify chain
+        seed = client.post("/api/sandbox/seed", json={})
+        assert seed.status_code == 200
+        assert seed.json()["chain_valid"] is True
+        assert seed.json()["pending_approvals_created"] >= 1
+
+        # 2. Approve pending HITL request and replay once
+        pending = client.get("/api/approvals?status=PENDING").json()
+        approval = pending[0]
+        app_res = client.post(f"/api/approvals/{approval['id']}/approve", json={"note": "Looks safe"})
+        assert app_res.status_code == 200
+        assert app_res.json()["status"] == "APPROVED"
+
+        replay = client.post("/v1/evaluate", json={
+            "tool_name": approval["tool_name"],
+            "arguments": {"sql": approval["generated_sql"]},
+            "protocol": approval["protocol"],
+            "approval_id": approval["id"],
+        })
+        assert replay.status_code == 200
+        assert replay.json()["decision"] == "ALLOWED"
+        assert replay.json()["rule_triggered"] == "HITL_GRANT_CONSUMED"
+
+        # 3. Kill switch blocks evaluation and output scan immediately
+        assert client.post("/api/kill-switch", json={"killed": True}).json()["killed"] is True
+        blocked = client.post("/v1/evaluate", json={"tool_name": "sql_query", "arguments": {"sql": "SELECT * FROM orders LIMIT 5"}})
+        assert blocked.json()["rule_triggered"] == "KILL_SWITCH_ACTIVE"
+        out_blocked = client.post("/v1/scan-output", json={"output_text": "normal text"})
+        assert out_blocked.json()["rule_triggered"] == "KILL_SWITCH_ACTIVE"
+        assert client.post("/api/kill-switch", json={"killed": False}).json()["killed"] is False
+
+        # 4. Tamper audit row and verify detection, then reset cleanly
+        latest = client.get("/api/logs?limit=1").json()[0]
+        tamper = client.post("/api/sandbox/tamper", json={"log_id": latest["id"], "field": "decision"})
+        assert tamper.status_code == 200
+        # Re-tampering the same row is rejected with 409 Conflict instead of reverting the hash
+        retamper = client.post("/api/sandbox/tamper", json={"log_id": latest["id"], "field": "decision"})
+        assert retamper.status_code == 409
+        verify = client.get("/api/audit/verify").json()
+        assert verify["valid"] is False
+        assert verify["broken_id"] == latest["id"]
+        assert verify["tampered_ids"] == [latest["id"]]
+
+        reset = client.post("/api/sandbox/reset", json={})
+        assert reset.status_code == 200
+        assert reset.json()["chain_valid"] is True
+        assert client.get("/api/audit/verify").json() == {"valid": True, "broken_id": None, "tampered_ids": [], "total_logs": 0}
+
+
+def test_api_key_authentication(tmp_path: Path):
+    app = _make_app(tmp_path, "moatline.sandbox.yaml", api_key="secret-token")
+    with TestClient(app) as client:
+        assert client.get("/api/status").json()["auth_required"] is True
+        assert client.post("/v1/evaluate", json={"tool_name": "sql_query", "arguments": {"sql": "SELECT * FROM orders LIMIT 1"}}).status_code == 401
+        ok = client.post(
+            "/v1/evaluate",
+            json={"tool_name": "sql_query", "arguments": {"sql": "SELECT * FROM orders LIMIT 1"}},
+            headers={"X-API-Key": "secret-token"},
+        )
+        assert ok.status_code == 200
+        assert ok.json()["decision"] == "ALLOWED"

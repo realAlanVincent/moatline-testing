@@ -1,0 +1,107 @@
+/*
+ * Overview dashboard showing 4 icon-enhanced KPI cards, a decision ratio bar, and recent audit activity.
+ * Rendered by App.jsx when the Overview tab is active.
+ */
+
+import { Activity, Clock, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Badge } from "../components/Badge";
+import { formatTime, statusTone } from "../utils";
+
+export default function OverviewPage({ stats, recentLogs, loading, onNavigate, onSelectLog }) {
+  const total = stats?.total_logs ?? 0;
+  const allowed = stats?.allowed ?? 0;
+  const blocked = stats?.blocked ?? 0;
+  const pending = stats?.pending_approvals ?? 0;
+  const paused = stats?.require_approval ?? 0;
+  const pct = (n) => (total > 0 ? Math.round((n / total) * 100) : 0);
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Security Overview</h1>
+          <p className="page-sub">Real-time firewall decisions, pending human reviews, and recent activity.</p>
+        </div>
+      </div>
+
+      <section className="kpi-grid">
+        <div className="kpi-card">
+          <div className="kpi-head"><span className="kpi-label">Total Requests</span><Activity size={16} className="subtle" /></div>
+          <span className="kpi-value">{loading && !stats ? "—" : total}</span>
+          <span className="kpi-hint">{stats ? `${Number(stats.avg_latency_ms).toFixed(1)} ms avg latency` : "Waiting for traffic"}</span>
+        </div>
+
+        <div className="kpi-card">
+          <div className="kpi-head"><span className="kpi-label">Allowed</span><ShieldCheck size={16} style={{ color: "var(--emerald)" }} /></div>
+          <span className="kpi-value" style={{ color: "var(--emerald)" }}>{loading && !stats ? "—" : allowed}</span>
+          <span className="kpi-hint">{pct(allowed)}% pass rate</span>
+        </div>
+
+        <div className="kpi-card">
+          <div className="kpi-head"><span className="kpi-label">Blocked</span><ShieldAlert size={16} style={{ color: "var(--crimson)" }} /></div>
+          <span className="kpi-value" style={{ color: "var(--crimson)" }}>{loading && !stats ? "—" : blocked}</span>
+          <span className="kpi-hint">{stats ? `${stats.block_rate}% block rate` : "0% block rate"}</span>
+        </div>
+
+        <button type="button" className="kpi-card clickable" onClick={() => onNavigate("approvals")}>
+          <div className="kpi-head"><span className="kpi-label">Pending Approvals</span><Clock size={16} style={{ color: pending > 0 ? "var(--amber)" : "var(--text-muted)" }} /></div>
+          <span className="kpi-value" style={{ color: pending > 0 ? "var(--amber)" : "var(--text-primary)" }}>
+            {loading && !stats ? "—" : pending}
+          </span>
+          <span className="kpi-hint">{pending > 0 ? "Click to approve or deny →" : "Queue is clear"}</span>
+        </button>
+      </section>
+
+      <section className="panel">
+        <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", fontSize: "0.84rem" }}>
+          <strong>Decision Breakdown</strong>
+          <span className="muted mono">Allow {pct(allowed)}% · Block {pct(blocked)}% · Pause {pct(paused)}%</span>
+        </div>
+        <div className="ratio-bar" aria-label="Decision ratio bar">
+          <div className="ratio-allow" style={{ width: `${pct(allowed)}%` }} />
+          <div className="ratio-block" style={{ width: `${pct(blocked)}%` }} />
+          <div className="ratio-pending" style={{ width: `${pct(paused)}%` }} />
+        </div>
+      </section>
+
+      <section style={{ display: "grid", gap: "10px" }}>
+        <div className="page-head" style={{ alignItems: "center" }}>
+          <strong style={{ fontSize: "0.96rem" }}>Recent Activity</strong>
+          <button type="button" className="btn btn-sm" onClick={() => onNavigate("audit")}>View Full Audit Log</button>
+        </div>
+
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr><th>#ID</th><th>Decision</th><th>Protocol / Tool</th><th>Prompt / SQL</th><th>Rule</th><th>Time</th></tr>
+            </thead>
+            <tbody>
+              {recentLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>
+                    <div className="empty-box">
+                      <Activity size={24} className="subtle" />
+                      <strong>No events recorded yet</strong>
+                      <span className="muted" style={{ fontSize: "0.84rem" }}>Run requests in Demo Lab or send calls to POST /v1/evaluate.</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                recentLogs.slice(0, 10).map((row) => (
+                  <tr key={row.id} onClick={() => onSelectLog(row)}>
+                    <td className="mono">#{row.id}</td>
+                    <td><Badge tone={statusTone(row.decision)}>{row.decision}</Badge></td>
+                    <td className="mono">{row.protocol} · {row.tool_name}</td>
+                    <td><div className="cell-truncate">{row.user_prompt || row.generated_sql || "—"}</div></td>
+                    <td className="mono">{row.rule_triggered}</td>
+                    <td className="mono muted">{formatTime(row.timestamp)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
