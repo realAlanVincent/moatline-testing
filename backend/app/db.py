@@ -1,12 +1,14 @@
 """Configures the SQLAlchemy engine, session dependency, schema startup, and demo orders seed.
 Called by main.py at boot, route handlers via Depends(get_db), and sandbox reset."""
 
+import os
 from collections.abc import Generator
 from typing import Any
 
 from fastapi import Request
 from sqlalchemy import Engine, bindparam, create_engine, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.models import Base, Order
 
@@ -33,6 +35,8 @@ def create_db_engine(database_url: str) -> Engine:
     kwargs: dict[str, Any] = {}
     if database_url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
+    elif os.getenv("VERCEL"):
+        kwargs["poolclass"] = NullPool
     else:
         kwargs["pool_pre_ping"] = True
     return create_engine(database_url, connect_args=connect_args, **kwargs)

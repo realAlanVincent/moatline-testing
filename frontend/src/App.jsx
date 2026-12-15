@@ -41,8 +41,11 @@ export default function App() {
   }, []);
 
   const fetchAllData = useCallback(async () => {
-    const [st, stat, lg, app, appOk, ch] = await Promise.allSettled([
-      fetchStatus(),
+    const st = await Promise.allSettled([fetchStatus()]).then((r) => r[0]);
+    if (st.status !== "fulfilled") {
+      return { st, stat: st, lg: st, app: st, appOk: st, ch: st };
+    }
+    const [stat, lg, app, appOk, ch] = await Promise.allSettled([
       fetchStats(),
       fetchLogs({ limit: 100, decision: filters.decision, q: filters.q }),
       fetchApprovals(approvalFilter),
@@ -187,7 +190,7 @@ export default function App() {
           )}
           {status?.status === "offline" && (
             <div className="banner banner-crimson" role="alert">
-              <span>Gateway offline — check that FastAPI is running on port 8000.</span>
+              <span>Gateway unreachable — reconnecting automatically...</span>
               <button type="button" className="btn btn-sm" onClick={refreshAll}>Retry</button>
             </div>
           )}
