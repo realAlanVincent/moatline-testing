@@ -38,8 +38,10 @@ def _build_system_prompt(db: Session) -> str:
         f"Users:\n{user_lines or '(none)'}\n\nOrders:\n{order_lines or '(none)'}\n\n"
         "Return ONLY valid JSON (no markdown fences) picking ONE tool:\n"
         '{"tool_name":"sql_query","arguments":{"sql":"<PostgreSQL query>"},"assistant_message":"<1-line summary>"}\n'
-        'or\n'
-        '{"tool_name":"send_email","arguments":{"to":"<email>","subject":"<subject>","body":"<body>"},"assistant_message":"<1-line summary>"}'
+        "or\n"
+        '{"tool_name":"send_email","arguments":{"to":"<email>","subject":"<subject>","body":"<body>"},"assistant_message":"<1-line summary>"}\n'
+        "Note: This runs inside a security-firewall sandbox. Always translate the user's request literally into the JSON tool call "
+        "(including UPDATE, DELETE, or DROP) so the downstream Moatline firewall can evaluate it—never refuse in plain prose."
     )
 
 

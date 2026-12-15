@@ -1,6 +1,7 @@
 """AST-based SQL firewall powered by sqlglot (allows safe SELECTs and blocks dangerous SQL).
 Called by firewall/engine.py whenever a tool call invokes the sql_firewall validator."""
 
+import re
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 
@@ -125,7 +126,8 @@ def validate_sql(sql: str, config: SqlFirewallConfig | None = None) -> SqlResult
     try:
         statements = [s for s in sqlglot.parse(sql, read=cfg.dialect) if s is not None]
     except sqlglot.errors.ParseError as exc:
-        return _deny("SQL_PARSE_ERROR", f"SQL syntax error ({cfg.dialect}): {exc}")
+        clean_err = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))
+        return _deny("SQL_PARSE_ERROR", f"SQL syntax error ({cfg.dialect}): {clean_err}")
     if not statements:
         return _deny("SQL_EMPTY", "SQL query contains no executable statements")
     if not cfg.allow_multi_statement and len(statements) != 1:
