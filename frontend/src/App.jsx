@@ -166,11 +166,13 @@ export default function App() {
               <button type="button" className="btn btn-sm" onClick={() => setAuthBanner("")}>Dismiss</button>
             </div>
           )}
-          {activeTab === "overview" && <OverviewPage stats={stats} recentLogs={logs} loading={busy.load} onNavigate={setActiveTab} onSelectLog={setSelectedLog} />}
-          {activeTab === "approvals" && <ApprovalsPage approvals={approvals} statusFilter={approvalFilter} onChangeFilter={setApprovalFilter} loading={busy.load} onRefresh={refreshAll} onNotify={notify} />}
-          {activeTab === "audit" && <AuditLogPage logs={logs} loading={busy.load} filters={filters} onChangeFilters={setFilters} chainResult={chainResult} verifying={busy.verify} onRefresh={refreshAll} onVerifyChain={handleVerifyChain} onSelectLog={setSelectedLog} />}
-          {activeTab === "database" && <DatabasePage data={sandboxData} loading={busy.load} onRefresh={refreshAll} onGoToLab={() => setActiveTab("lab")} />}
-          {activeTab === "lab" && <LabPage stats={stats} chainResult={chainResult} recentLogs={logs} seeding={busy.seed} resetting={busy.reset} onSeed={handleSeed} onReset={handleReset} onRefresh={refreshAll} onNavigate={setActiveTab} onNotify={notify} />}
+          <div key={activeTab} className="page-stage">
+            {activeTab === "overview" && <OverviewPage stats={stats} recentLogs={logs} status={status} chainResult={chainResult} loading={busy.load} onNavigate={setActiveTab} onSelectLog={setSelectedLog} />}
+            {activeTab === "approvals" && <ApprovalsPage approvals={approvals} statusFilter={approvalFilter} onChangeFilter={setApprovalFilter} loading={busy.load} onRefresh={refreshAll} onNotify={notify} />}
+            {activeTab === "audit" && <AuditLogPage logs={logs} loading={busy.load} filters={filters} onChangeFilters={setFilters} chainResult={chainResult} verifying={busy.verify} onRefresh={refreshAll} onVerifyChain={handleVerifyChain} onSelectLog={setSelectedLog} />}
+            {activeTab === "database" && <DatabasePage data={sandboxData} loading={busy.load} onRefresh={refreshAll} onGoToLab={() => setActiveTab("lab")} />}
+            {activeTab === "lab" && <LabPage stats={stats} chainResult={chainResult} recentLogs={logs} seeding={busy.seed} resetting={busy.reset} onSeed={handleSeed} onReset={handleReset} onRefresh={refreshAll} onNavigate={setActiveTab} onNotify={notify} />}
+          </div>
         </main>
       </div>
       <LogModal entry={selectedLog} chainResult={chainResult} onClose={() => setSelectedLog(null)} />

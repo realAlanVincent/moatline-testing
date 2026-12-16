@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import "./styles/theme.css";
 import "./styles/layout.css";
 import "./styles/ui.css";
+import "./styles/animations.css";
 import App from "./App.jsx";
 
 try {

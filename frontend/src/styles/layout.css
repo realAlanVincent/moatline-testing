@@ -3,9 +3,16 @@
  * Imported by main.jsx and styled using variables from theme.css.
  */
 
-.app-shell { display: flex; min-height: 100vh; }
+.app-shell { display: flex; min-height: 100vh; position: relative; overflow-x: clip; }
+.app-shell::before {
+  content: ""; position: fixed; inset: -25% -10% auto -10%; height: 420px; pointer-events: none; z-index: 0;
+  background: radial-gradient(circle at 22% 35%, rgba(56, 189, 248, 0.09), transparent 52%),
+              radial-gradient(circle at 78% 20%, rgba(52, 211, 153, 0.07), transparent 48%);
+  animation: auroraFloat 14s ease-in-out infinite;
+}
 
 .sidebar {
+  position: relative; z-index: 10;
   width: 242px; flex-shrink: 0; background: var(--bg-surface); border-right: 1px solid var(--border);
   display: flex; flex-direction: column; padding: 18px 12px; gap: 18px;
 }
@@ -43,7 +50,7 @@
   justify-content: space-between; gap: 8px; font-size: 0.77rem; color: var(--text-muted);
 }
 
-.workspace-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.workspace-col { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; z-index: 1; }
 
 .topbar {
   height: 60px; background: var(--bg-topbar); backdrop-filter: blur(12px);

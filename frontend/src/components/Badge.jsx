@@ -8,7 +8,7 @@ import { useState } from "react";
 
 export function MoatlineLogo({ size = 28 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <svg className="logo-glow" width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
       <rect width="32" height="32" rx="8" fill="#09090b" stroke="#27272a" strokeWidth="1" />
       <path
         d="M16 4.5L6.5 8.2v6.9c0 6.1 4.1 11.4 9.5 12.9 5.4-1.5 9.5-6.8 9.5-12.9V8.2L16 4.5z"

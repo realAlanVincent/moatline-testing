@@ -7,13 +7,23 @@ import { Activity, Clock, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Badge } from "../components/Badge";
 import { formatTime, statusTone } from "../utils";
 
-export default function OverviewPage({ stats, recentLogs, loading, onNavigate, onSelectLog }) {
+export default function OverviewPage({ stats, recentLogs, status, chainResult, loading, onNavigate, onSelectLog }) {
   const total = stats?.total_logs ?? 0;
   const allowed = stats?.allowed ?? 0;
   const blocked = stats?.blocked ?? 0;
   const pending = stats?.pending_approvals ?? 0;
   const paused = stats?.require_approval ?? 0;
   const pct = (n) => (total > 0 ? Math.round((n / total) * 100) : 0);
+  const killed = Boolean(status?.killed);
+  const broken = Boolean(chainResult && !chainResult.valid);
+
+  const gates = [
+    { step: "Step 1", name: "Kill Switch", state: killed ? "HALTED" : "ARMED", alert: killed },
+    { step: "Step 2", name: "Threat Scanner", state: "9 Regex Rules", alert: false },
+    { step: "Step 3", name: "HITL Replay", state: `${pending} Pending`, alert: false },
+    { step: "Step 4", name: "sqlglot AST", state: "SELECT + HITL", alert: false },
+    { step: "Step 5", name: "SHA-256 Chain", state: broken ? "TAMPERED" : "INTACT", alert: broken },
+  ];
 
   return (
     <>
@@ -62,6 +72,24 @@ export default function OverviewPage({ stats, recentLogs, loading, onNavigate, o
           </span>
           <span className="kpi-hint">{pending > 0 ? "Click to approve or deny →" : "Queue is clear"}</span>
         </button>
+      </section>
+
+      <section className="panel" style={{ display: "grid", gap: "12px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
+          <strong style={{ fontSize: "0.92rem" }}>Live 5-Step Security Pipeline</strong>
+          <Badge tone={killed || broken ? "crimson" : "emerald"} pulse={!killed && !broken}>
+            {killed ? "GATEWAY HALTED" : broken ? "CHAIN VIOLATION" : "ENFORCING TRAFFIC"}
+          </Badge>
+        </div>
+        <div className="pipeline-grid">
+          {gates.map((g) => (
+            <div key={g.step} className={`gate-card ${g.alert ? "gate-alert" : ""}`}>
+              <span className="gate-step">{g.step}</span>
+              <strong style={{ fontSize: "0.86rem" }}>{g.name}</strong>
+              <span className="mono muted" style={{ fontSize: "0.75rem" }}>{g.state}</span>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="panel">

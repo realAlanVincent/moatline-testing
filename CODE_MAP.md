@@ -71,3 +71,4 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 | `frontend/src/styles/theme.css` | Defines dark and light CSS custom properties, typography, and reset rules. |
 | `frontend/src/styles/layout.css` | Defines the sidebar, glassmorphic sticky top bar, main container, and responsive layout rules. |
 | `frontend/src/styles/ui.css` | Styles cards, CSS ratio bars, segmented controls, preset cards, badges, buttons, tables, banners, and modal dialogs. |
+| `frontend/src/styles/animations.css` | Keyframe animations: aurora glow, staggered page transitions, flowing 5-step pipeline beams, shimmer buttons, and tamper pulse. |
