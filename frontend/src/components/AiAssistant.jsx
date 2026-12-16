@@ -119,7 +119,7 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
           placeholder="Ask for users, orders, or tell the AI to draft an email..."
           aria-label="AI assistant prompt"
         />
-        <button type="submit" className={`btn btn-primary ${busy ? "btn-busy" : ""}`} disabled={busy}>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
           <Sparkles size={14} className={busy ? "spin-icon" : ""} />
           <span>{busy ? "Thinking..." : "Ask AI"}</span>
         </button>

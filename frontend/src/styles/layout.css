@@ -68,12 +68,7 @@
   height: 60px; background: var(--bg-topbar); backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border); padding: 0 26px;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  position: sticky; top: 0; z-index: 20; overflow: hidden;
-}
-.topbar::after {
-  content: ""; position: absolute; bottom: 0; left: 0; width: 32%; height: 1px;
-  background: linear-gradient(90deg, transparent, var(--accent), var(--emerald), transparent);
-  animation: beamTravel 5.5s linear infinite;
+  position: sticky; top: 0; z-index: 20;
 }
 
 .topbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

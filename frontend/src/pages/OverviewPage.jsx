@@ -74,12 +74,9 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
         </button>
       </section>
 
-      <section className="panel glow-border" style={{ display: "grid", gap: "12px" }}>
+      <section className="panel" style={{ display: "grid", gap: "12px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
-          <div style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}>
-            <span className="radar-orb" aria-hidden="true" />
-            <strong style={{ fontSize: "0.94rem" }}>Live 5-Step Security Pipeline</strong>
-          </div>
+          <strong style={{ fontSize: "0.94rem" }}>Live 5-Step Security Pipeline</strong>
           <Badge tone={killed || broken ? "crimson" : "emerald"} pulse={!killed && !broken}>
             {killed ? "GATEWAY HALTED" : broken ? "CHAIN VIOLATION" : "ENFORCING TRAFFIC"}
           </Badge>

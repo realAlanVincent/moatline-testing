@@ -51,7 +51,7 @@ export default function TopBar({
       <div className="topbar-group">
         <button
           type="button"
-          className={`btn btn-sm ${verifying ? "btn-busy" : ""} ${chainTone === "crimson" ? "btn-crimson" : chainTone === "emerald" ? "btn-emerald" : ""}`}
+          className={`btn btn-sm ${chainTone === "crimson" ? "btn-crimson" : chainTone === "emerald" ? "btn-emerald" : ""}`}
           onClick={onVerifyChain}
           disabled={!online || verifying}
           title="Recompute SHA-256 hashes from GENESIS"
@@ -86,7 +86,7 @@ export default function TopBar({
 
         <button
           type="button"
-          className={`btn btn-sm ${killUpdating ? "btn-busy" : ""} ${killed ? "btn-crimson-solid" : "btn-crimson"}`}
+          className={`btn btn-sm ${killed ? "btn-crimson-solid" : "btn-crimson"}`}
           onClick={() => onToggleKillSwitch(!killed)}
           disabled={!online || killUpdating}
         >
