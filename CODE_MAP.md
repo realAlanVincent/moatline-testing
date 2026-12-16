@@ -51,12 +51,12 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 
 | File | Responsibility |
 | --- | --- |
-| `frontend/src/main.jsx` | Applies saved dark/light theme, mounts React `App`, and loads the 3 stylesheets. |
-| `frontend/src/App.jsx` | Root component holding active tab & theme state, `/api/dashboard` refreshes, kill-switch banner, toasts, and layout. |
+| `frontend/src/main.jsx` | Mounts React `App` and loads the 4 modular dark-mode stylesheets. |
+| `frontend/src/App.jsx` | Root component holding active tab state, `/api/dashboard` refreshes, kill-switch banner, toasts, and layout. |
 | `frontend/src/api.js` | Thin `fetch` wrapper attaching optional `X-API-Key` headers for dashboard, control, approval, and lab calls. |
 | `frontend/src/utils.js` | Formats timestamps, truncates SHA-256 hashes, pretty-prints JSON, and maps decisions to badge colors. |
-| `frontend/src/components/Badge.jsx` | Renders semantic `Badge` pills, `CopyButton`, and the Moatline SVG logo. |
-| `frontend/src/components/TopBar.jsx` | Top bar showing `ACTIVE/HALTED` status, **Verify Chain**, optional **API Key**, **Dark/Light** toggle, and **Kill Switch**. |
+| `frontend/src/components/Badge.jsx` | Renders semantic `Badge` pills, `CopyButton`, and the glowing Moatline SVG logo. |
+| `frontend/src/components/TopBar.jsx` | Top bar showing `ACTIVE/HALTED` status, **Verify Chain**, optional **API Key**, and **Kill Switch**. |
 | `frontend/src/components/Sidebar.jsx` | Left navigation sidebar for the 5 tabs (`Overview`, `Approvals`, `Audit Log`, `Database`, `Demo Lab`). |
 | `frontend/src/components/LogModal.jsx` | Modal inspecting a clicked audit row's prompt, SQL, JSON payload, and `prev_hash -> curr_hash` link with Copy buttons. |
 | `frontend/src/components/SeedResetBar.jsx` | Step 1 sandbox action bar with **Seed Demo Traffic**, **Reset DB**, and chain integrity badge. |

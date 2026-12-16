@@ -1,32 +1,31 @@
 /*
- * Neutral carbon-black dark theme and crisp light theme tokens for Moatline.
- * Loaded first in main.jsx and toggled via [data-theme="dark" | "light"] on <html>.
+ * Carbon-black dark theme tokens and base typography/reset rules for Moatline.
+ * Loaded first in main.jsx.
  */
 
-:root,
-:root[data-theme="dark"] {
+:root {
   color-scheme: dark;
-  --bg-canvas: #050507;
-  --bg-surface: #0c0c0f;
-  --bg-elevated: #141418;
-  --bg-topbar: rgba(9, 9, 12, 0.82);
-  --bg-code: #07070a;
-  --bg-hover: #1b1b22;
+  --bg-canvas: #040406;
+  --bg-surface: #0b0b0f;
+  --bg-elevated: #131318;
+  --bg-topbar: rgba(8, 8, 12, 0.82);
+  --bg-code: #060609;
+  --bg-hover: #1b1b24;
 
-  --border: #1e1e26;
-  --border-strong: #2e2e38;
+  --border: #1e1e27;
+  --border-strong: #2e2e3b;
   --text-primary: #fafafa;
   --text-secondary: #a1a1aa;
   --text-muted: #71717a;
 
   --accent: #38bdf8;
-  --accent-soft: rgba(56, 189, 248, 0.12);
+  --accent-soft: rgba(56, 189, 248, 0.13);
   --emerald: #34d399;
   --emerald-bg: rgba(16, 185, 129, 0.12);
-  --emerald-border: rgba(16, 185, 129, 0.34);
+  --emerald-border: rgba(16, 185, 129, 0.36);
   --crimson: #f87171;
   --crimson-bg: rgba(239, 68, 68, 0.13);
-  --crimson-border: rgba(239, 68, 68, 0.36);
+  --crimson-border: rgba(239, 68, 68, 0.38);
   --amber: #fbbf24;
   --amber-bg: rgba(245, 158, 11, 0.13);
   --amber-border: rgba(245, 158, 11, 0.36);
@@ -34,45 +33,9 @@
   --banner-crimson-fg: #fecaca;
   --banner-amber-fg: #fde68a;
   --banner-emerald-fg: #a7f3d0;
-  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.72);
-}
+  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 24px 54px rgba(0, 0, 0, 0.78);
 
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg-canvas: #f4f4f5;
-  --bg-surface: #ffffff;
-  --bg-elevated: #fafafa;
-  --bg-topbar: rgba(255, 255, 255, 0.88);
-  --bg-code: #f4f4f5;
-  --bg-hover: #e4e4e7;
-
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --text-primary: #09090b;
-  --text-secondary: #52525b;
-  --text-muted: #71717a;
-
-  --accent: #0284c7;
-  --accent-soft: rgba(2, 132, 199, 0.1);
-  --emerald: #047857;
-  --emerald-bg: #ecfdf5;
-  --emerald-border: #a7f3d0;
-  --crimson: #b91c1c;
-  --crimson-bg: #fef2f2;
-  --crimson-border: #fecaca;
-  --amber: #b45309;
-  --amber-bg: #fffbeb;
-  --amber-border: #fde68a;
-  --slate-bg: #f4f4f5;
-  --banner-crimson-fg: #991b1b;
-  --banner-amber-fg: #92400e;
-  --banner-emerald-fg: #065f46;
-  --shadow-sm: 0 1px 4px rgba(9, 9, 11, 0.06);
-  --shadow-lg: 0 14px 32px rgba(9, 9, 11, 0.14);
-}
-
-:root {
   --radius: 12px;
   --radius-sm: 8px;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;

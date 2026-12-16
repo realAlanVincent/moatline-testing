@@ -3,7 +3,7 @@
  * Rendered at the top of the workspace column in App.jsx.
  */
 
-import { KeyRound, Moon, Power, ShieldAlert, ShieldCheck, Sun } from "lucide-react";
+import { KeyRound, Power, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "./Badge";
 
@@ -11,7 +11,7 @@ const TITLES = { overview: "Security Overview", approvals: "HITL Approvals", aud
 
 export default function TopBar({
   activeTab, status, chainResult, verifying, killUpdating,
-  apiKey, theme, onVerifyChain, onToggleKillSwitch, onSaveApiKey, onToggleTheme,
+  apiKey, onVerifyChain, onToggleKillSwitch, onSaveApiKey,
 }) {
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [draftKey, setDraftKey] = useState(apiKey || "");
@@ -81,14 +81,6 @@ export default function TopBar({
             </button>
           )
         )}
-
-        <button
-          type="button" className="btn btn-sm" onClick={onToggleTheme}
-          title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-          aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-        >
-          {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
-        </button>
 
         <button
           type="button"

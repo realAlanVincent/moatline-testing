@@ -1,5 +1,5 @@
 /*
- * Root React component coordinating the 5-tab console, API calls, dark/light theme, and toasts.
+ * Root React component coordinating the 5-tab dark console, API calls, and toasts.
  * Mounted by main.jsx and connects TopBar, Sidebar, Pages, and LogModal.
  */
 
@@ -18,9 +18,6 @@ import LabPage from "./pages/LabPage";
 import OverviewPage from "./pages/OverviewPage";
 
 export default function App() {
-  const [theme, setTheme] = useState(() => {
-    try { return window.localStorage.getItem("moatline_theme") === "light" ? "light" : "dark"; } catch { return "dark"; }
-  });
   const [activeTab, setActiveTab] = useState("overview");
   const [apiKey, setApiKey] = useState(getStoredApiKey);
   const [authBanner, setAuthBanner] = useState("");
@@ -58,11 +55,6 @@ export default function App() {
       setBusy((b) => ({ ...b, load: false }));
     }
   }, [filters, approvalFilter, activeTab]);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try { window.localStorage.setItem("moatline_theme", theme); } catch { /* ignore */ }
-  }, [theme]);
 
   useEffect(() => {
     let active = true;
@@ -143,9 +135,9 @@ export default function App() {
       <div className="workspace-col">
         <TopBar
           activeTab={activeTab} status={status} chainResult={chainResult} verifying={busy.verify}
-          killUpdating={busy.kill} apiKey={apiKey} theme={theme}
+          killUpdating={busy.kill} apiKey={apiKey}
           onVerifyChain={handleVerifyChain} onToggleKillSwitch={handleToggleKillSwitch}
-          onSaveApiKey={handleSaveApiKey} onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          onSaveApiKey={handleSaveApiKey}
         />
         <main className="main-content">
           {status?.killed && (

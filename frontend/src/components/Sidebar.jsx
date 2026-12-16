@@ -63,7 +63,10 @@ export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refr
       </nav>
 
       <div className="sidebar-footer">
-        <span>SHA-256 Chain</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "7px" }}>
+          <span className="pulse-dot" style={{ color: "var(--emerald)" }} />
+          <span>SHA-256 Chain</span>
+        </span>
         <button type="button" className="btn btn-sm" onClick={onRefresh} disabled={refreshing}>
           <RefreshCw size={13} />
           <span>{refreshing ? "Syncing" : "Refresh"}</span>
