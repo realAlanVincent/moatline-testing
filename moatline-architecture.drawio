@@ -1,0 +1,156 @@
+<mxfile host="app.diagrams.net" modified="2026-12-16T07:00:00.000Z" agent="moatline" version="24.7.17" type="device">
+  <diagram id="moatline-arch" name="Moatline Architecture">
+    <mxGraphModel dx="1420" dy="880" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title Banner -->
+        <mxCell id="title" value="&lt;b style=&quot;font-size:18px&quot;&gt;Moatline — AI Agent Security Firewall &amp;amp; Tamper-Evident Audit Architecture&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;color:#475569;font-size:12px&quot;&gt;Zero-Trust 5-Step Pipeline (Kill Switch -&gt; Threat Scanner -&gt; HITL Replay -&gt; sqlglot AST -&gt; SHA-256 Chain)&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#cbd5e1;fontColor=#0f172a;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1320" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- Column 1: Clients & UI -->
+        <mxCell id="col1" value="1. Clients &amp;amp; Operator Console" style="swimlane;startSize=32;rounded=1;fillColor=#f8fafc;strokeColor=#cbd5e1;fontStyle=1;fontColor=#0f172a;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="40" y="100" width="260" height="610" as="geometry" />
+        </mxCell>
+        <mxCell id="ui" value="&lt;b&gt;React 19 Console (5 Tabs)&lt;/b&gt;&lt;br&gt;frontend/src/&lt;br&gt;&lt;i&gt;Overview · Approvals · Audit Log · Database · Demo Lab&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0f9ff;strokeColor=#7dd3fc;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col1">
+          <mxGeometry x="20" y="55" width="220" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="agents" value="&lt;b&gt;AI Agents &amp;amp; Apps&lt;/b&gt;&lt;br&gt;HTTP · Python SDK · MCP&lt;br&gt;&lt;i&gt;POST /v1/evaluate &amp;amp; /v1/scan-output&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#a5b4fc;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col1">
+          <mxGeometry x="20" y="185" width="220" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="assistant_ui" value="&lt;b&gt;AI Assistant Playground&lt;/b&gt;&lt;br&gt;AiAssistant.jsx -&gt; POST /api/query&lt;br&gt;&lt;i&gt;Natural-language SQL &amp;amp; send_email&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdfa;strokeColor=#5eead4;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col1">
+          <mxGeometry x="20" y="310" width="220" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="ops" value="&lt;b&gt;Operator Controls&lt;/b&gt;&lt;br&gt;Kill Switch · Verify Chain&lt;br&gt;Approve/Deny · Tamper · Seed/Reset" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#fcd34d;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col1">
+          <mxGeometry x="20" y="445" width="220" height="95" as="geometry" />
+        </mxCell>
+
+        <!-- Column 2: FastAPI Gateway -->
+        <mxCell id="col2" value="2. FastAPI Gateway Layer" style="swimlane;startSize=32;rounded=1;fillColor=#f8fafc;strokeColor=#cbd5e1;fontStyle=1;fontColor=#0f172a;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="340" y="100" width="230" height="610" as="geometry" />
+        </mxCell>
+        <mxCell id="main" value="&lt;b&gt;FastAPI App (main.py)&lt;/b&gt;&lt;br&gt;create_app() + lifespan init_db()&lt;br&gt;Vercel api/index.py + CORS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col2">
+          <mxGeometry x="20" y="55" width="190" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="auth" value="&lt;b&gt;Auth Guard (auth.py)&lt;/b&gt;&lt;br&gt;Optional X-API-Key Header&lt;br&gt;hmac.compare_digest()" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col2">
+          <mxGeometry x="20" y="170" width="190" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="policy" value="&lt;b&gt;Policy Config (config.py)&lt;/b&gt;&lt;br&gt;moatline.yaml (Pydantic v2)&lt;br&gt;&lt;i&gt;tools · sql_firewall · approvals&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f3ff;strokeColor=#c4b5fd;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col2">
+          <mxGeometry x="20" y="280" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="routes" value="&lt;b&gt;API Routes (routes/)&lt;/b&gt;&lt;br&gt;evaluate.py · control.py · audit.py&lt;br&gt;approvals.py · sandbox.py&lt;br&gt;assistant.py · health.py" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0f9ff;strokeColor=#7dd3fc;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col2">
+          <mxGeometry x="20" y="400" width="190" height="140" as="geometry" />
+        </mxCell>
+
+        <!-- Column 3: 5-Step Firewall Core -->
+        <mxCell id="col3" value="3. Five-Step Security Firewall (firewall/engine.py)" style="swimlane;startSize=32;rounded=1;fillColor=#f8fafc;strokeColor=#0284c7;strokeWidth=2;fontStyle=1;fontColor=#0f172a;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="615" y="100" width="340" height="610" as="geometry" />
+        </mxCell>
+        <mxCell id="step1" value="&lt;b&gt;Step 1: Global Kill Switch (kill_switch.py)&lt;/b&gt;&lt;br&gt;Checks system_state['kill_switch'] -&gt; BLOCK if ON" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff1f2;strokeColor=#fda4af;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col3">
+          <mxGeometry x="25" y="50" width="290" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="step2" value="&lt;b&gt;Step 2: Threat Scanner (scanner.py)&lt;/b&gt;&lt;br&gt;9 Regex Rules: Prompt Injection, AWS/API Keys, Private Keys, SSN, Bearer Tokens (In &amp;amp; Out)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f3ff;strokeColor=#c4b5fd;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col3">
+          <mxGeometry x="25" y="150" width="290" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="step3" value="&lt;b&gt;Step 3: HITL Replay (approvals.py)&lt;/b&gt;&lt;br&gt;SHA-256({tool_name, arguments}) Fingerprint&lt;br&gt;Atomic APPROVED -&gt; CONSUMED (Single-Use)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#fcd34d;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col3">
+          <mxGeometry x="25" y="258" width="290" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="step4" value="&lt;b&gt;Step 4: Tool &amp;amp; SQL AST Firewall (sql_ast.py)&lt;/b&gt;&lt;br&gt;sqlglot AST: SELECT on allowlisted tables + LIMIT&lt;br&gt;Blocks DROP/DELETE/CTEs; Pauses UPDATE &amp;amp; send_email" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0f9ff;strokeColor=#7dd3fc;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col3">
+          <mxGeometry x="25" y="366" width="290" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="step5" value="&lt;b&gt;Step 5: Tamper-Evident Audit Log (audit.py)&lt;/b&gt;&lt;br&gt;SHA-256(prev_hash + row) from GENESIS&lt;br&gt;pg_advisory_xact_lock + verify_chain()" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;strokeColor=#6ee7b7;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col3">
+          <mxGeometry x="25" y="485" width="290" height="85" as="geometry" />
+        </mxCell>
+
+        <!-- Column 4: Database & External Services -->
+        <mxCell id="col4" value="4. Storage &amp;amp; AI Provider" style="swimlane;startSize=32;rounded=1;fillColor=#f8fafc;strokeColor=#cbd5e1;fontStyle=1;fontColor=#0f172a;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="100" width="360" height="610" as="geometry" />
+        </mxCell>
+        <mxCell id="db_layer" value="&lt;b&gt;SQLAlchemy ORM (db.py + models.py)&lt;/b&gt;&lt;br&gt;Supabase PostgreSQL / SQLite (6 Tables)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col4">
+          <mxGeometry x="25" y="50" width="310" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="biz_tables" value="&lt;b&gt;Business Data Tables (Allowlisted Reads / HITL Writes)&lt;/b&gt;&lt;br&gt;• &lt;b&gt;orders&lt;/b&gt;: 10 seeded demo orders&lt;br&gt;• &lt;b&gt;users&lt;/b&gt;: 10 seeded customers &amp;amp; emails&lt;br&gt;• &lt;b&gt;emails&lt;/b&gt;: AI-drafted emails delivered after HITL" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;strokeColor=#6ee7b7;fontColor=#0f172a;fontSize=11;align=left;spacingLeft=12;" vertex="1" parent="col4">
+          <mxGeometry x="25" y="140" width="310" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="sec_tables" value="&lt;b&gt;Security &amp;amp; Governance Tables (SQL Blocked)&lt;/b&gt;&lt;br&gt;• &lt;b&gt;system_state&lt;/b&gt;: persistent kill_switch boolean&lt;br&gt;• &lt;b&gt;approval_requests&lt;/b&gt;: PENDING / APPROVED / CONSUMED&lt;br&gt;• &lt;b&gt;audit_logs&lt;/b&gt;: GENESIS -&gt; SHA-256 hash chain" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff1f2;strokeColor=#fda4af;fontColor=#0f172a;fontSize=11;align=left;spacingLeft=12;" vertex="1" parent="col4">
+          <mxGeometry x="25" y="290" width="310" height="145" as="geometry" />
+        </mxCell>
+        <mxCell id="groq" value="&lt;b&gt;Groq LLM API (Optional Playground)&lt;/b&gt;&lt;br&gt;Model: openai/gpt-oss-120b&lt;br&gt;&lt;i&gt;Translates prompts -&gt; sql_query / send_email JSON&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#a5b4fc;fontColor=#0f172a;fontSize=11;" vertex="1" parent="col4">
+          <mxGeometry x="25" y="465" width="310" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- Bottom Outcomes Summary -->
+        <mxCell id="outcomes" value="Firewall Decision Outcomes" style="swimlane;startSize=28;rounded=1;fillColor=#f8fafc;strokeColor=#cbd5e1;fontStyle=1;fontColor=#0f172a;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="735" width="1320" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="out_allow" value="&lt;b&gt;ALLOWED&lt;/b&gt;&lt;br&gt;Safe SELECT (orders/users/emails) or consumed HITL grant -&gt; Executes &amp;amp; runs outbound output scan" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;strokeColor=#34d399;fontColor=#065f46;fontSize=11;" vertex="1" parent="outcomes">
+          <mxGeometry x="20" y="42" width="405" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="out_hitl" value="&lt;b&gt;REQUIRE_APPROVAL (HITL)&lt;/b&gt;&lt;br&gt;send_email, UPDATE, or INSERT -&gt; Saved as PENDING w/ SHA-256 fingerprint until Approve &amp;amp; Run/Send" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#fbbf24;fontColor=#92400e;fontSize=11;" vertex="1" parent="outcomes">
+          <mxGeometry x="457" y="42" width="405" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="out_block" value="&lt;b&gt;BLOCKED&lt;/b&gt;&lt;br&gt;Kill Switch ON, DROP/DELETE, Prompt Injection, AWS/API Key/SSN, or Invalid Replay -&gt; Stopped before DB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;strokeColor=#f87171;fontColor=#991b1b;fontSize=11;" vertex="1" parent="outcomes">
+          <mxGeometry x="895" y="42" width="405" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- Flow Edges -->
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#0284c7;strokeWidth=1.5;" edge="1" parent="1" source="ui" target="main">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#4f46e5;strokeWidth=1.5;" edge="1" parent="1" source="agents" target="auth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#0d9488;strokeWidth=1.5;" edge="1" parent="1" source="assistant_ui" target="routes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#d97706;strokeWidth=1.5;" edge="1" parent="1" source="ops" target="routes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="evaluate_request()" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#0284c7;strokeWidth=2;fontSize=10;fontStyle=1;" edge="1" parent="1" source="routes" target="step1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#7c3aed;dashed=1;strokeWidth=1.4;" edge="1" parent="1" source="policy" target="step4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Vertical Pipeline Flow -->
+        <mxCell id="p1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#64748b;strokeWidth=1.6;" edge="1" parent="col3" source="step1" target="step2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#64748b;strokeWidth=1.6;" edge="1" parent="col3" source="step2" target="step3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#64748b;strokeWidth=1.6;" edge="1" parent="col3" source="step3" target="step4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#64748b;strokeWidth=1.6;" edge="1" parent="col3" source="step4" target="step5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Firewall to Storage & Groq -->
+        <mxCell id="d1" value="read flag" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#e11d48;strokeWidth=1.4;fontSize=10;" edge="1" parent="1" source="step1" target="sec_tables">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d2" value="consume grant" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#d97706;strokeWidth=1.4;fontSize=10;" edge="1" parent="1" source="step3" target="sec_tables">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d3" value="SELECT / Approved SQL / Email" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#059669;strokeWidth=1.8;fontSize=10;fontStyle=1;" edge="1" parent="1" source="step4" target="biz_tables">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d4" value="append + verify" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#059669;strokeWidth=1.6;fontSize=10;" edge="1" parent="1" source="step5" target="sec_tables">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d5" value="/api/query LLM call" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#4f46e5;dashed=1;strokeWidth=1.4;fontSize=10;" edge="1" parent="1" source="routes" target="groq">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="590" y="690" />
+              <mxPoint x="980" y="690" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
