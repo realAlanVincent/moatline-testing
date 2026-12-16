@@ -51,7 +51,7 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 
 | File | Responsibility |
 | --- | --- |
-| `frontend/src/main.jsx` | Mounts React `App` and loads the 4 modular dark-mode stylesheets. |
+| `frontend/src/main.jsx` | Mounts React `App` and loads the 4 modular light-mode stylesheets. |
 | `frontend/src/App.jsx` | Root component holding active tab state, `/api/dashboard` refreshes, kill-switch banner, toasts, and layout. |
 | `frontend/src/api.js` | Thin `fetch` wrapper attaching optional `X-API-Key` headers for dashboard, control, approval, and lab calls. |
 | `frontend/src/utils.js` | Formats timestamps, truncates SHA-256 hashes, pretty-prints JSON, and maps decisions to badge colors. |
@@ -68,7 +68,7 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 | `frontend/src/pages/AuditLogPage.jsx` | Searchable audit table with segmented decision filters, hash links, and a red alert banner highlighting all tampered rows. |
 | `frontend/src/pages/DatabasePage.jsx` | Live Postgres/SQLite viewer displaying seeded `users`, `orders`, and delivered AI `emails`. |
 | `frontend/src/pages/LabPage.jsx` | Assembles `SeedResetBar`, `AiAssistant`, `AttackTester`, and `TamperTester`. |
-| `frontend/src/styles/theme.css` | Defines dark and light CSS custom properties, typography, and reset rules. |
-| `frontend/src/styles/layout.css` | Defines the sidebar, glassmorphic sticky top bar, main container, and responsive layout rules. |
+| `frontend/src/styles/theme.css` | Defines calm light-mode CSS custom properties, typography, and reset rules. |
+| `frontend/src/styles/layout.css` | Defines the sidebar, frosted glass top bar, dot grid, main container, and responsive rules. |
 | `frontend/src/styles/ui.css` | Styles cards, CSS ratio bars, segmented controls, preset cards, badges, buttons, tables, banners, and modal dialogs. |
-| `frontend/src/styles/animations.css` | Keyframe animations: aurora glow, staggered page transitions, flowing 5-step pipeline beams, shimmer buttons, and tamper pulse. |
+| `frontend/src/styles/animations.css` | Keyframe animations: calm page reveals, soft 5-step pipeline sweeps, CountUp, and tactile action feedback. |

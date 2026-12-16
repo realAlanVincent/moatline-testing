@@ -1,5 +1,5 @@
 /*
- * Root React component coordinating the 5-tab dark console, API calls, and toasts.
+ * Root React component coordinating the 5-tab light-mode console, API calls, and toasts.
  * Mounted by main.jsx and connects TopBar, Sidebar, Pages, and LogModal.
  */
 

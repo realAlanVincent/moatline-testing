@@ -1,6 +1,6 @@
 /*
- * Tasteful GPU-accelerated keyframes: staggered reveals, soft pipeline sweep, CountUp/action feedback.
- * Imported in main.jsx after ui.css; automatically respects prefers-reduced-motion.
+ * Calm, fluid GPU-accelerated animations tailored for the light-mode Moatline console.
+ * Imported in main.jsx after ui.css; respects prefers-reduced-motion.
  */
 
 @keyframes spinSlow {
@@ -9,32 +9,32 @@
 
 @keyframes auroraFloat {
   0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(2%, 1.5%, 0) scale(1.04); }
+  50% { transform: translate3d(2%, 1.5%, 0) scale(1.03); }
 }
 
 @keyframes fadeSlideUp {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(7px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes rowFadeIn {
-  from { opacity: 0; transform: translateX(-5px); }
+  from { opacity: 0; transform: translateX(-4px); }
   to { opacity: 1; transform: translateX(0); }
 }
 
 @keyframes modalPop {
-  from { opacity: 0; transform: translateY(10px) scale(0.975); }
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes toastIn {
-  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 @keyframes beamTravel {
   0% { transform: translateX(-140%); opacity: 0; }
-  20%, 80% { opacity: 0.65; }
+  25%, 75% { opacity: 0.55; }
   100% { transform: translateX(340%); opacity: 0; }
 }
 
@@ -50,113 +50,113 @@
 
 @keyframes tamperPulse {
   0%, 100% { box-shadow: inset 3px 0 0 var(--crimson); }
-  50% { box-shadow: inset 3px 0 0 var(--crimson), 0 0 14px 0 rgba(248, 113, 113, 0.18); }
+  50% { box-shadow: inset 3px 0 0 var(--crimson), 0 0 12px 0 rgba(220, 38, 38, 0.14); }
 }
 
 @keyframes impactBlocked {
-  0% { opacity: 0; transform: translateX(-4px); }
-  30% { opacity: 1; transform: translateX(3px); box-shadow: 0 0 18px 0 rgba(239, 68, 68, 0.2); }
-  65% { transform: translateX(-2px); }
+  0% { opacity: 0; transform: translateX(-3px); }
+  35% { opacity: 1; transform: translateX(2px); box-shadow: 0 0 16px 0 rgba(220, 38, 38, 0.14); }
+  70% { transform: translateX(-1px); }
   100% { transform: translateX(0); box-shadow: none; }
 }
 
 @keyframes impactSoft {
-  0% { opacity: 0; transform: translateY(6px) scale(0.99); }
-  50% { opacity: 1; transform: translateY(0) scale(1.003); }
+  0% { opacity: 0; transform: translateY(5px) scale(0.992); }
+  55% { opacity: 1; transform: translateY(0) scale(1.002); }
   100% { transform: scale(1); }
 }
 
 @keyframes copyPop {
-  0% { transform: scale(0.92); }
+  0% { transform: scale(0.94); }
   55% { transform: scale(1.04); }
   100% { transform: scale(1); }
 }
 
 .page-stage { display: flex; flex-direction: column; gap: 20px; }
-.page-stage > * { animation: fadeSlideUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.page-stage > *:nth-child(2) { animation-delay: 40ms; }
-.page-stage > *:nth-child(3) { animation-delay: 80ms; }
-.page-stage > *:nth-child(4) { animation-delay: 120ms; }
-.page-stage > *:nth-child(5) { animation-delay: 160ms; }
+.page-stage > * { animation: fadeSlideUp 0.34s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.page-stage > *:nth-child(2) { animation-delay: 45ms; }
+.page-stage > *:nth-child(3) { animation-delay: 90ms; }
+.page-stage > *:nth-child(4) { animation-delay: 135ms; }
+.page-stage > *:nth-child(5) { animation-delay: 180ms; }
 
-.kpi-grid > * { animation: fadeSlideUp 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.kpi-grid > * { animation: fadeSlideUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .kpi-grid > *:nth-child(2) { animation-delay: 45ms; }
 .kpi-grid > *:nth-child(3) { animation-delay: 90ms; }
 .kpi-grid > *:nth-child(4) { animation-delay: 135ms; }
 
-.preset-grid > * { animation: fadeSlideUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.preset-grid > * { animation: fadeSlideUp 0.34s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .preset-grid > *:nth-child(2) { animation-delay: 40ms; }
 .preset-grid > *:nth-child(3) { animation-delay: 80ms; }
 .preset-grid > *:nth-child(4) { animation-delay: 120ms; }
 
-.data-table tbody tr { animation: rowFadeIn 0.24s ease-out both; }
+.data-table tbody tr { animation: rowFadeIn 0.26s ease-out both; }
 .data-table tbody tr:nth-child(2) { animation-delay: 20ms; }
 .data-table tbody tr:nth-child(3) { animation-delay: 40ms; }
 .data-table tbody tr:nth-child(4) { animation-delay: 60ms; }
 .data-table tbody tr:nth-child(5) { animation-delay: 80ms; }
 
-.logo-glow { filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.22)); }
-.row-tampered { animation: tamperPulse 2.8s ease-in-out infinite; }
-.modal-backdrop { animation: fadeSlideUp 0.16s ease-out both; }
-.modal-card { animation: modalPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.toast { animation: toastIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.logo-glow { filter: drop-shadow(0 2px 6px rgba(2, 132, 199, 0.16)); }
+.row-tampered { animation: tamperPulse 3s ease-in-out infinite; }
+.modal-backdrop { animation: fadeSlideUp 0.18s ease-out both; }
+.modal-card { animation: modalPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.toast { animation: toastIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
-/* Action feedback */
-.impact-blocked { animation: impactBlocked 0.38s cubic-bezier(0.22, 1, 0.36, 1) both; border-color: var(--crimson-border) !important; }
-.impact-allowed { animation: impactSoft 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; border-color: var(--emerald-border) !important; }
-.impact-pending { animation: impactSoft 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; border-color: var(--amber-border) !important; }
+/* Calm action feedback */
+.impact-blocked { animation: impactBlocked 0.36s cubic-bezier(0.16, 1, 0.3, 1) both; border-color: var(--crimson-border) !important; }
+.impact-allowed { animation: impactSoft 0.36s cubic-bezier(0.16, 1, 0.3, 1) both; border-color: var(--emerald-border) !important; }
+.impact-pending { animation: impactSoft 0.36s cubic-bezier(0.16, 1, 0.3, 1) both; border-color: var(--amber-border) !important; }
 .spin-icon { animation: spinSlow 0.9s linear infinite; }
 .copy-pop { animation: copyPop 0.22s ease both; border-color: var(--emerald-border) !important; color: var(--emerald) !important; }
-.action-processing { pointer-events: none; opacity: 0.78; border-color: var(--accent) !important; }
+.action-processing { pointer-events: none; opacity: 0.72; border-color: var(--accent) !important; }
 
-/* Subtle glass glint on card hover */
+/* Whisper-soft sheen on card hover */
 .kpi-card::before, .preset-card::before {
   content: ""; position: absolute; top: 0; left: -80%; width: 50%; height: 100%; pointer-events: none;
-  background: linear-gradient(110deg, transparent, rgba(255, 255, 255, 0.045), transparent);
-  transform: skewX(-18deg); transition: left 0.55s ease;
+  background: linear-gradient(110deg, transparent, rgba(2, 132, 199, 0.05), transparent);
+  transform: skewX(-18deg); transition: left 0.6s ease;
 }
 .preset-card { position: relative; overflow: hidden; }
 .kpi-card:hover::before, .preset-card:hover::before { left: 135%; }
 
-/* AI busy laser bar */
+/* Smooth progress line while AI thinks */
 .prompt-bar { position: relative; overflow: hidden; }
 .prompt-bar.is-busy { border-color: var(--accent); }
 .prompt-bar.is-busy::after {
-  content: ""; position: absolute; bottom: 0; left: 0; width: 35%; height: 2px;
+  content: ""; position: absolute; bottom: 0; left: 0; width: 34%; height: 2px;
   background: linear-gradient(90deg, transparent, var(--accent), var(--emerald), transparent);
-  animation: beamTravel 1.3s linear infinite;
+  animation: beamTravel 1.4s ease-in-out infinite;
 }
 
 .ratio-bar { position: relative; }
 .ratio-bar::after {
   content: ""; position: absolute; inset: 0; width: 32%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
-  animation: barShine 4s ease-in-out infinite; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  animation: barShine 4.2s ease-in-out infinite; pointer-events: none;
 }
 
-/* Soft 5-step firewall pipeline strip */
+/* Calm 5-step firewall pipeline strip */
 .pipeline-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 980px) { .pipeline-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .pipeline-grid { grid-template-columns: 1fr; } }
 
 .gate-card {
   position: relative; overflow: hidden; padding: 12px 13px; border-radius: var(--radius-sm);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent), var(--bg-elevated);
-  border: 1px solid var(--border-strong); display: flex; flex-direction: column; gap: 4px;
-  transition: transform 0.16s ease, border-color 0.18s ease;
+  background: var(--bg-surface); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow-sm);
+  transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
-.gate-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.gate-card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 6px 16px rgba(2, 132, 199, 0.08); }
 .gate-card::after {
-  content: ""; position: absolute; top: 0; left: 0; width: 42%; height: 1.5px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  animation: beamTravel 4.8s linear infinite;
+  content: ""; position: absolute; top: 0; left: 0; width: 40%; height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(2, 132, 199, 0.55), transparent);
+  animation: beamTravel 5.4s ease-in-out infinite;
 }
-.gate-card:nth-child(2)::after { animation-delay: 0.7s; }
-.gate-card:nth-child(3)::after { animation-delay: 1.4s; }
-.gate-card:nth-child(4)::after { animation-delay: 2.1s; }
-.gate-card:nth-child(5)::after { animation-delay: 2.8s; }
+.gate-card:nth-child(2)::after { animation-delay: 0.8s; }
+.gate-card:nth-child(3)::after { animation-delay: 1.6s; }
+.gate-card:nth-child(4)::after { animation-delay: 2.4s; }
+.gate-card:nth-child(5)::after { animation-delay: 3.2s; }
 .gate-card.gate-alert { border-color: var(--crimson-border); background: var(--crimson-bg); }
-.gate-card.gate-alert::after { background: linear-gradient(90deg, transparent, var(--crimson), transparent); }
+.gate-card.gate-alert::after { background: linear-gradient(90deg, transparent, rgba(220, 38, 38, 0.6), transparent); }
 .gate-step { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
 .gate-alert .gate-step { color: var(--crimson); }
 

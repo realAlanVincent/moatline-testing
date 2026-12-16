@@ -1,40 +1,40 @@
 /*
- * Carbon-black dark theme tokens and base typography/reset rules for Moatline.
+ * Calm, airy light-mode design tokens and base typography/reset rules for Moatline.
  * Loaded first in main.jsx.
  */
 
 :root {
-  color-scheme: dark;
-  --bg-canvas: #040406;
-  --bg-surface: #0b0b0f;
-  --bg-elevated: #131318;
-  --bg-topbar: rgba(8, 8, 12, 0.82);
-  --bg-code: #060609;
-  --bg-hover: #1b1b24;
+  color-scheme: light;
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --bg-topbar: rgba(255, 255, 255, 0.86);
+  --bg-code: #f8fafc;
+  --bg-hover: #f1f5f9;
 
-  --border: #1e1e27;
-  --border-strong: #2e2e3b;
-  --text-primary: #fafafa;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
 
-  --accent: #38bdf8;
-  --accent-soft: rgba(56, 189, 248, 0.13);
-  --emerald: #34d399;
-  --emerald-bg: rgba(16, 185, 129, 0.12);
-  --emerald-border: rgba(16, 185, 129, 0.36);
-  --crimson: #f87171;
-  --crimson-bg: rgba(239, 68, 68, 0.13);
-  --crimson-border: rgba(239, 68, 68, 0.38);
-  --amber: #fbbf24;
-  --amber-bg: rgba(245, 158, 11, 0.13);
-  --amber-border: rgba(245, 158, 11, 0.36);
-  --slate-bg: rgba(161, 161, 170, 0.12);
-  --banner-crimson-fg: #fecaca;
-  --banner-amber-fg: #fde68a;
-  --banner-emerald-fg: #a7f3d0;
-  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 24px 54px rgba(0, 0, 0, 0.78);
+  --accent: #0284c7;
+  --accent-soft: rgba(2, 132, 199, 0.09);
+  --emerald: #059669;
+  --emerald-bg: #ecfdf5;
+  --emerald-border: #a7f3d0;
+  --crimson: #dc2626;
+  --crimson-bg: #fef2f2;
+  --crimson-border: #fecaca;
+  --amber: #d97706;
+  --amber-bg: #fffbeb;
+  --amber-border: #fde68a;
+  --slate-bg: #f1f5f9;
+  --banner-crimson-fg: #991b1b;
+  --banner-amber-fg: #92400e;
+  --banner-emerald-fg: #065f46;
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.12);
 
   --radius: 12px;
   --radius-sm: 8px;
