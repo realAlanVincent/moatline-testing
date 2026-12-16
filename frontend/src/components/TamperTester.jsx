@@ -98,7 +98,7 @@ export default function TamperTester({ recentLogs, chainResult, onComplete, onVi
       )}
 
       {diff && isBroken && (
-        <div className="banner banner-crimson" style={{ display: "grid", gap: "8px" }}>
+        <div key={diff.log_id} className="banner banner-crimson impact-blocked" style={{ display: "grid", gap: "8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
             <strong>Mutated Row #{diff.log_id} ({diff.field}) · Stored Hash Unchanged: <code className="mono">{shortHash(diff.stored_hash)}</code></strong>
             <button type="button" className="btn btn-sm" onClick={onViewAudit}>

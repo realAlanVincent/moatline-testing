@@ -64,6 +64,37 @@
   100% { transform: translateX(240%); }
 }
 
+@keyframes impactBlocked {
+  0% { opacity: 0; transform: translateX(-10px) scale(0.985); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+  22% { opacity: 1; transform: translateX(7px) scale(1.01); box-shadow: 0 0 28px 0 rgba(239, 68, 68, 0.35); }
+  45% { transform: translateX(-5px); }
+  70% { transform: translateX(3px); }
+  100% { transform: translateX(0) scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+
+@keyframes impactAllowed {
+  0% { opacity: 0; transform: translateY(8px) scale(0.975); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.5); }
+  45% { opacity: 1; transform: translateY(0) scale(1.008); box-shadow: 0 0 28px 0 rgba(52, 211, 153, 0.28); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+}
+
+@keyframes impactPending {
+  0% { opacity: 0; transform: translateY(8px) scale(0.98); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.45); }
+  50% { opacity: 1; transform: scale(1.006); box-shadow: 0 0 24px 0 rgba(251, 191, 36, 0.25); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
+}
+
+@keyframes busyStripes {
+  0% { background-position: 0 0; }
+  100% { background-position: 28px 0; }
+}
+
+@keyframes copyPop {
+  0% { transform: scale(0.86); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
 @keyframes tamperPulse {
   0%, 100% { box-shadow: inset 3px 0 0 var(--crimson), 0 0 0 0 rgba(248, 113, 113, 0.16); }
   50% { box-shadow: inset 3px 0 0 var(--crimson), 0 0 24px 0 rgba(248, 113, 113, 0.34); }
@@ -109,6 +140,21 @@
 .modal-backdrop { animation: fadeSlideUp 0.18s ease-out both; }
 .modal-card { animation: modalPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .toast { animation: toastIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Action-triggered animations */
+.impact-blocked { animation: impactBlocked 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; border-color: var(--crimson-border) !important; }
+.impact-allowed { animation: impactAllowed 0.44s cubic-bezier(0.22, 1, 0.36, 1) both; border-color: var(--emerald-border) !important; }
+.impact-pending { animation: impactPending 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; border-color: var(--amber-border) !important; }
+.spin-icon { animation: spinSlow 0.85s linear infinite; }
+.copy-pop { animation: copyPop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; border-color: var(--emerald-border) !important; color: var(--emerald) !important; }
+.action-processing {
+  pointer-events: none; opacity: 0.82;
+  border-color: var(--accent) !important; box-shadow: 0 0 20px rgba(56, 189, 248, 0.22) !important;
+}
+.btn-busy {
+  background-image: repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 0 7px, transparent 7px 14px) !important;
+  background-size: 28px 28px !important; animation: busyStripes 0.6s linear infinite;
+}
 
 /* Rotating 360-degree neon conic border */
 .glow-border {

@@ -41,3 +41,11 @@ export function statusTone(value) {
   if (["REQUIRE_APPROVAL", "PENDING"].includes(norm)) return "amber";
   return "slate";
 }
+
+export function impactClass(decision) {
+  const norm = String(decision || "").toUpperCase();
+  if (["ALLOWED", "EXECUTED", "APPROVED"].includes(norm)) return "impact-allowed";
+  if (["BLOCKED", "DENIED"].includes(norm)) return "impact-blocked";
+  if (["REQUIRE_APPROVAL", "PENDING"].includes(norm)) return "impact-pending";
+  return "";
+}

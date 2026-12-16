@@ -65,7 +65,7 @@ export function CopyButton({ text, label = "Copy" }) {
   }
 
   return (
-    <button type="button" className="btn btn-sm" onClick={onCopy} disabled={!text}>
+    <button type="button" className={`btn btn-sm ${copied ? "copy-pop" : ""}`} onClick={onCopy} disabled={!text}>
       {copied ? <Check size={12} /> : <Copy size={12} />}
       <span>{copied ? "Copied" : label}</span>
     </button>

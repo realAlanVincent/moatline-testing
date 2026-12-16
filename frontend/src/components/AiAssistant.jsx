@@ -6,7 +6,7 @@
 import { CheckCircle2, Mail, Send, Sparkles, XCircle } from "lucide-react";
 import { useState } from "react";
 import { denyRequest, runNlQuery, runSandboxApproval } from "../api";
-import { prettyJson, statusTone } from "../utils";
+import { impactClass, prettyJson, statusTone } from "../utils";
 import { Badge } from "./Badge";
 
 const QUICK_PROMPTS = [
@@ -24,6 +24,7 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
   const [busy, setBusy] = useState(false);
   const [actBusy, setActBusy] = useState(false);
   const [result, setResult] = useState(null);
+  const [runId, setRunId] = useState(0);
   const [execInfo, setExecInfo] = useState(null);
   const [showJson, setShowJson] = useState(false);
 
@@ -36,6 +37,7 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
     try {
       const res = await runNlQuery(clean);
       setResult(res);
+      setRunId((n) => n + 1);
       setShowJson(false);
       await onComplete();
     } catch (err) {
@@ -51,6 +53,7 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
     try {
       const res = await runSandboxApproval(result.approval_id);
       setExecInfo({ ok: res.decision === "ALLOWED", message: res.message, sentEmail: res.sent_email });
+      setRunId((n) => n + 1);
       onNotify(res.message, res.decision === "ALLOWED" ? "emerald" : "crimson");
       await onComplete();
     } catch (err) {
@@ -116,14 +119,18 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
           placeholder="Ask for users, orders, or tell the AI to draft an email..."
           aria-label="AI assistant prompt"
         />
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          <Sparkles size={14} />
+        <button type="submit" className={`btn btn-primary ${busy ? "btn-busy" : ""}`} disabled={busy}>
+          <Sparkles size={14} className={busy ? "spin-icon" : ""} />
           <span>{busy ? "Thinking..." : "Ask AI"}</span>
         </button>
       </form>
 
       {result && (
-        <div style={{ display: "grid", gap: "10px", borderTop: "1px solid var(--border)", paddingTop: "12px" }}>
+        <div
+          key={runId}
+          className={`panel ${impactClass(execInfo?.ok ? "ALLOWED" : result.decision)}`}
+          style={{ background: "var(--bg-code)", display: "grid", gap: "10px", padding: "14px 16px" }}
+        >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
               <Badge tone={statusTone(execInfo?.ok ? "ALLOWED" : result.decision)}>

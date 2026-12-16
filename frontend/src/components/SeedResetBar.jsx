@@ -21,12 +21,12 @@ export default function SeedResetBar({ totalLogs, chainValid, seeding, resetting
       </div>
 
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-        <button type="button" className="btn btn-primary" onClick={onSeed} disabled={seeding || resetting}>
-          <DatabaseZap size={15} />
+        <button type="button" className={`btn btn-primary ${seeding ? "btn-busy" : ""}`} onClick={onSeed} disabled={seeding || resetting}>
+          <DatabaseZap size={15} className={seeding ? "spin-icon" : ""} />
           <span>{seeding ? "Seeding..." : "Seed Demo Traffic"}</span>
         </button>
-        <button type="button" className="btn btn-crimson" onClick={onReset} disabled={seeding || resetting}>
-          <RotateCcw size={15} />
+        <button type="button" className={`btn btn-crimson ${resetting ? "btn-busy" : ""}`} onClick={onReset} disabled={seeding || resetting}>
+          <RotateCcw size={15} className={resetting ? "spin-icon" : ""} />
           <span>{resetting ? "Resetting..." : "Reset DB"}</span>
         </button>
       </div>

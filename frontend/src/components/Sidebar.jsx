@@ -68,7 +68,7 @@ export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refr
           <span>SHA-256 Chain</span>
         </span>
         <button type="button" className="btn btn-sm" onClick={onRefresh} disabled={refreshing}>
-          <RefreshCw size={13} />
+          <RefreshCw size={13} className={refreshing ? "spin-icon" : ""} />
           <span>{refreshing ? "Syncing" : "Refresh"}</span>
         </button>
       </div>

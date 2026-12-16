@@ -6,7 +6,7 @@
 import { CheckCircle2, Play } from "lucide-react";
 import { useState } from "react";
 import { evaluateToolCall, runSandboxApproval } from "../api";
-import { prettyJson, statusTone } from "../utils";
+import { impactClass, prettyJson, statusTone } from "../utils";
 import { Badge } from "./Badge";
 
 const PRESETS = [
@@ -47,6 +47,7 @@ const PRESETS = [
 export default function AttackTester({ onComplete, onGoToApprovals, onNotify }) {
   const [busyId, setBusyId] = useState(null);
   const [verdict, setVerdict] = useState(null);
+  const [runId, setRunId] = useState(0);
   const [showJson, setShowJson] = useState(false);
 
   async function runPreset(preset) {
@@ -54,6 +55,7 @@ export default function AttackTester({ onComplete, onGoToApprovals, onNotify }) 
     try {
       const res = await evaluateToolCall(preset.payload);
       setVerdict({ title: preset.label, sql: preset.payload.arguments.sql, ...res });
+      setRunId((n) => n + 1);
       setShowJson(false);
       await onComplete();
     } catch (err) {
@@ -69,6 +71,7 @@ export default function AttackTester({ onComplete, onGoToApprovals, onNotify }) 
     try {
       const res = await runSandboxApproval(verdict.approval_id);
       setVerdict((v) => ({ ...v, decision: "ALLOWED", rule_triggered: res.rule_triggered, reason: res.message, executed: true }));
+      setRunId((n) => n + 1);
       onNotify(res.message, res.decision === "ALLOWED" ? "emerald" : "crimson");
       await onComplete();
     } catch (err) {
@@ -104,7 +107,7 @@ export default function AttackTester({ onComplete, onGoToApprovals, onNotify }) 
       </div>
 
       {verdict && (
-        <div className="panel" style={{ background: "var(--bg-code)", display: "grid", gap: "8px" }}>
+        <div key={runId} className={`panel ${impactClass(verdict.decision)}`} style={{ background: "var(--bg-code)", display: "grid", gap: "8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
               <Badge tone={statusTone(verdict.decision)}>{verdict.decision}</Badge>

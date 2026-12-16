@@ -82,7 +82,7 @@ export default function ApprovalsPage({ approvals, statusFilter, onChangeFilter,
       ) : (
         <div style={{ display: "grid", gap: "12px" }}>
           {approvals.map((item) => (
-            <article key={item.id} className="panel" style={{ display: "grid", gap: "10px" }}>
+            <article key={item.id} className={`panel ${busyId === item.id ? "action-processing" : ""}`} style={{ display: "grid", gap: "10px" }}>
               <div className="page-head" style={{ alignItems: "center" }}>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
                   <strong className="mono">#{item.id}</strong>
