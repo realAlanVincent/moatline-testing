@@ -85,7 +85,7 @@ export default function TamperTester({ recentLogs, chainResult, onComplete, onVi
                         onClick={() => handleTamper(row.id)}
                         disabled={busyId !== null || isTampered}
                       >
-                        <ShieldAlert size={13} />
+                        <ShieldAlert size={13} className={busyId === row.id ? "spin-icon" : ""} />
                         <span>{busyId === row.id ? "..." : isTampered ? "Tampered" : "Tamper"}</span>
                       </button>
                     </td>

@@ -184,8 +184,8 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
           )}
 
           {cols.length > 0 && (
-            <div className="table-wrap">
-              <table>
+            <div className="table-wrap tab-fade">
+              <table className="data-table">
                 <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
                 <tbody>
                   {rows.map((r, idx) => (

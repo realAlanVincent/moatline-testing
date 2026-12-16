@@ -30,7 +30,7 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }) {
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
           <button type="button" className="btn" onClick={onGoToLab}>Ask AI in Demo Lab →</button>
           <button type="button" className="btn" onClick={onRefresh} disabled={loading}>
-            <RefreshCw size={14} /><span>{loading ? "Syncing..." : "Refresh"}</span>
+            <RefreshCw size={14} className={loading ? "spin-icon" : ""} /><span>{loading ? "Syncing..." : "Refresh"}</span>
           </button>
         </div>
       </div>
@@ -55,12 +55,12 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }) {
       </div>
 
       {subTab === "users" && (
-        <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
+        <section key="users" className="panel tab-fade" style={{ padding: 0, overflow: "hidden" }}>
           {users.length === 0 ? (
             <div className="empty-box"><Database size={24} className="subtle" /><strong>No users seeded yet</strong></div>
           ) : (
             <div className="table-wrap" style={{ border: "none", borderRadius: 0 }}>
-              <table>
+              <table className="data-table">
                 <thead><tr><th>#ID</th><th>Name</th><th>Email</th><th>Role</th><th>Plan</th><th>Country</th></tr></thead>
                 <tbody>
                   {users.map((u) => (
@@ -81,12 +81,12 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }) {
       )}
 
       {subTab === "orders" && (
-        <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
+        <section key="orders" className="panel tab-fade" style={{ padding: 0, overflow: "hidden" }}>
           {orders.length === 0 ? (
             <div className="empty-box"><ShoppingBag size={24} className="subtle" /><strong>No orders seeded yet</strong></div>
           ) : (
             <div className="table-wrap" style={{ border: "none", borderRadius: 0 }}>
-              <table>
+              <table className="data-table">
                 <thead><tr><th>#ID</th><th>Customer</th><th>Item</th><th>Amount</th><th>Status</th><th>Created</th></tr></thead>
                 <tbody>
                   {orders.map((o) => (
@@ -112,16 +112,16 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }) {
 
       {subTab === "emails" && (
         emails.length === 0 ? (
-          <div className="panel empty-box">
+          <div key="emails-empty" className="panel empty-box tab-fade">
             <Mail size={26} className="subtle" />
             <strong>No sent emails yet</strong>
             <span className="muted" style={{ fontSize: "0.84rem" }}>Ask the AI Assistant to write an email (e.g. to Alice Chen), then approve &amp; send it.</span>
             <button type="button" className="btn btn-primary btn-sm" onClick={onGoToLab}>Open AI Assistant →</button>
           </div>
         ) : (
-          <div style={{ display: "grid", gap: "12px" }}>
+          <div key="emails-list" className="card-stack tab-fade" style={{ display: "grid", gap: "12px" }}>
             {emails.map((m) => (
-              <article key={m.id} className="panel" style={{ display: "grid", gap: "8px" }}>
+              <article key={m.id} className="panel accent-left-emerald" style={{ display: "grid", gap: "8px" }}>
                 <div className="page-head" style={{ alignItems: "center" }}>
                   <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                     <strong className="mono">#{m.id}</strong>

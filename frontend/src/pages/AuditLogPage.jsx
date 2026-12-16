@@ -38,13 +38,13 @@ export default function AuditLogPage({
           <p className="page-sub">Tamper-evident SHA-256 hash chain starting from <code className="mono">GENESIS</code>.</p>
         </div>
         <button type="button" className="btn" onClick={onVerifyChain} disabled={verifying}>
-          <ShieldCheck size={14} />
+          <ShieldCheck size={14} className={verifying ? "spin-icon" : ""} />
           <span>{verifying ? "Verifying..." : "Verify Chain"}</span>
         </button>
       </div>
 
       {isBroken && (
-        <div className="banner banner-crimson" role="alert">
+        <div className="banner banner-crimson impact-blocked" role="alert">
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <ShieldAlert size={18} />
             <span>
@@ -85,7 +85,7 @@ export default function AuditLogPage({
         </div>
 
         <button type="button" className="btn" onClick={onRefresh} disabled={loading}>
-          <RefreshCw size={14} /><span>Refresh</span>
+          <RefreshCw size={14} className={loading ? "spin-icon" : ""} /><span>Refresh</span>
         </button>
       </div>
 

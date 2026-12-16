@@ -54,7 +54,7 @@ export default function ApprovalsPage({ approvals, statusFilter, onChangeFilter,
           <p className="page-sub">Approve or deny paused risky queries bound to a single-use SHA-256 fingerprint.</p>
         </div>
         <button type="button" className="btn" onClick={onRefresh} disabled={loading}>
-          <RefreshCw size={14} />
+          <RefreshCw size={14} className={loading ? "spin-icon" : ""} />
           <span>Refresh</span>
         </button>
       </div>
@@ -74,15 +74,17 @@ export default function ApprovalsPage({ approvals, statusFilter, onChangeFilter,
       </div>
 
       {approvals.length === 0 ? (
-        <div className="panel empty-box">
+        <div key={`${statusFilter}-empty`} className="panel empty-box tab-fade">
           <FileCheck2 size={26} className="subtle" />
           <strong>No {statusFilter === "ALL" ? "" : statusFilter.toLowerCase()} approval requests</strong>
           <span className="muted" style={{ fontSize: "0.84rem" }}>When a risky query like UPDATE triggers HITL, it pauses here for human review.</span>
         </div>
       ) : (
-        <div style={{ display: "grid", gap: "12px" }}>
-          {approvals.map((item) => (
-            <article key={item.id} className={`panel ${busyId === item.id ? "action-processing" : ""}`} style={{ display: "grid", gap: "10px" }}>
+        <div key={statusFilter} className="card-stack tab-fade" style={{ display: "grid", gap: "12px" }}>
+          {approvals.map((item) => {
+            const leftTone = item.status === "PENDING" ? "accent-left-amber" : item.status === "DENIED" ? "accent-left-crimson" : "accent-left-emerald";
+            return (
+            <article key={item.id} className={`panel ${leftTone} ${busyId === item.id ? "action-processing" : ""}`} style={{ display: "grid", gap: "10px" }}>
               <div className="page-head" style={{ alignItems: "center" }}>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
                   <strong className="mono">#{item.id}</strong>
@@ -158,7 +160,8 @@ export default function ApprovalsPage({ approvals, statusFilter, onChangeFilter,
                 </div>
               )}
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
     </>

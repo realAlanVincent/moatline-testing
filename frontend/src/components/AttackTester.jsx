@@ -93,10 +93,10 @@ export default function AttackTester({ onComplete, onGoToApprovals, onNotify }) 
 
       <div className="preset-grid">
         {PRESETS.map((p) => (
-          <button key={p.id} type="button" className={`preset-card ${p.tone}`} onClick={() => runPreset(p)} disabled={busyId !== null}>
+          <button key={p.id} type="button" className={`preset-card ${p.tone} ${busyId === p.id ? "card-running" : ""}`} onClick={() => runPreset(p)} disabled={busyId !== null}>
             <div className="preset-top">
               <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontWeight: 600, fontSize: "0.86rem" }}>
-                <Play size={13} />
+                <Play size={13} className={busyId === p.id ? "spin-icon" : ""} />
                 <span>{busyId === p.id ? "Running..." : p.label}</span>
               </span>
               <span className="preset-proto">{p.payload.protocol.toUpperCase()}</span>
