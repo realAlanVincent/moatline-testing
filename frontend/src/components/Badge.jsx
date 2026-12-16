@@ -4,7 +4,7 @@
  */
 
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export function MoatlineLogo({ size = 28 }) {
   return (
@@ -28,6 +28,26 @@ export function Badge({ tone = "slate", pulse = false, children }) {
       {children}
     </span>
   );
+}
+
+export function CountUp({ value = 0, duration = 520 }) {
+  const target = Number(value) || 0;
+  const [display, setDisplay] = useState(0);
+
+  useEffect(() => {
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(target * eased));
+      if (progress < 1) raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [target, duration]);
+
+  return <>{display}</>;
 }
 
 export function CopyButton({ text, label = "Copy" }) {

@@ -109,7 +109,7 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
         ))}
       </div>
 
-      <form onSubmit={(e) => { e.preventDefault(); submitPrompt(prompt); }} className="prompt-bar">
+      <form onSubmit={(e) => { e.preventDefault(); submitPrompt(prompt); }} className={`prompt-bar ${busy ? "is-busy" : ""}`}>
         <input
           id="nl-query-input" name="prompt" type="text"
           value={prompt} onChange={(e) => setPrompt(e.target.value)}

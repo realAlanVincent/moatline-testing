@@ -4,7 +4,7 @@
  */
 
 import { Activity, Clock, ShieldAlert, ShieldCheck } from "lucide-react";
-import { Badge } from "../components/Badge";
+import { Badge, CountUp } from "../components/Badge";
 import { formatTime, statusTone } from "../utils";
 
 export default function OverviewPage({ stats, recentLogs, status, chainResult, loading, onNavigate, onSelectLog }) {
@@ -40,7 +40,7 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
             <span className="kpi-label">Total Requests</span>
             <span className="kpi-icon"><Activity size={16} /></span>
           </div>
-          <span className="kpi-value">{loading && !stats ? "—" : total}</span>
+          <span className="kpi-value">{loading && !stats ? "—" : <CountUp value={total} />}</span>
           <span className="kpi-hint">{stats ? `${Number(stats.avg_latency_ms).toFixed(1)} ms avg latency` : "Waiting for traffic"}</span>
         </div>
 
@@ -49,7 +49,7 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
             <span className="kpi-label">Allowed</span>
             <span className="kpi-icon kpi-icon-emerald"><ShieldCheck size={16} /></span>
           </div>
-          <span className="kpi-value" style={{ color: "var(--emerald)" }}>{loading && !stats ? "—" : allowed}</span>
+          <span className="kpi-value" style={{ color: "var(--emerald)" }}>{loading && !stats ? "—" : <CountUp value={allowed} />}</span>
           <span className="kpi-hint">{pct(allowed)}% pass rate</span>
         </div>
 
@@ -58,7 +58,7 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
             <span className="kpi-label">Blocked</span>
             <span className="kpi-icon kpi-icon-crimson"><ShieldAlert size={16} /></span>
           </div>
-          <span className="kpi-value" style={{ color: "var(--crimson)" }}>{loading && !stats ? "—" : blocked}</span>
+          <span className="kpi-value" style={{ color: "var(--crimson)" }}>{loading && !stats ? "—" : <CountUp value={blocked} />}</span>
           <span className="kpi-hint">{stats ? `${stats.block_rate}% block rate` : "0% block rate"}</span>
         </div>
 
@@ -68,15 +68,18 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
             <span className={`kpi-icon ${pending > 0 ? "kpi-icon-amber" : ""}`}><Clock size={16} /></span>
           </div>
           <span className="kpi-value" style={{ color: pending > 0 ? "var(--amber)" : "var(--text-primary)" }}>
-            {loading && !stats ? "—" : pending}
+            {loading && !stats ? "—" : <CountUp value={pending} />}
           </span>
           <span className="kpi-hint">{pending > 0 ? "Click to approve or deny →" : "Queue is clear"}</span>
         </button>
       </section>
 
-      <section className="panel" style={{ display: "grid", gap: "12px" }}>
+      <section className="panel glow-border" style={{ display: "grid", gap: "12px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
-          <strong style={{ fontSize: "0.92rem" }}>Live 5-Step Security Pipeline</strong>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}>
+            <span className="radar-orb" aria-hidden="true" />
+            <strong style={{ fontSize: "0.94rem" }}>Live 5-Step Security Pipeline</strong>
+          </div>
           <Badge tone={killed || broken ? "crimson" : "emerald"} pulse={!killed && !broken}>
             {killed ? "GATEWAY HALTED" : broken ? "CHAIN VIOLATION" : "ENFORCING TRAFFIC"}
           </Badge>
