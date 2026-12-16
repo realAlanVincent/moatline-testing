@@ -71,3 +71,12 @@ Desktop.ini
 # 7. Generated & Tooling Outputs
 # ==========================================
 repomix-output*.xml
+
+# ==========================================
+# 8. Study, Presentation & Report Materials
+# ==========================================
+SLIDES.html
+VIVA_QA.md
+MOATLINE_TECHNICAL_REFERENCE.pdf
+*.drawio
+project/
