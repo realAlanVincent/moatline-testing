@@ -136,7 +136,7 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
               <Badge tone={statusTone(execInfo?.ok ? "ALLOWED" : result.decision)}>
                 {execInfo?.ok ? "EXECUTED" : result.decision}
               </Badge>
-              <Badge tone="slate">{result.tool_name || "sql_query"}</Badge>
+              <Badge tone={isEmail ? "teal" : "violet"}>{result.tool_name || "sql_query"}</Badge>
               <span className="mono muted" style={{ fontSize: "0.8rem" }}>{result.rule_triggered}</span>
               {result.assistant_message && <span className="muted" style={{ fontSize: "0.84rem" }}>· {result.assistant_message}</span>}
             </div>

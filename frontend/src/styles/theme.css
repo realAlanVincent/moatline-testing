@@ -1,5 +1,5 @@
 /*
- * Calm, airy light-mode design tokens and base typography/reset rules for Moatline.
+ * Calm, colorful light-mode design tokens and base typography/reset rules for Moatline.
  * Loaded first in main.jsx.
  */
 
@@ -8,7 +8,7 @@
   --bg-canvas: #f8fafc;
   --bg-surface: #ffffff;
   --bg-elevated: #f1f5f9;
-  --bg-topbar: rgba(255, 255, 255, 0.86);
+  --bg-topbar: rgba(255, 255, 255, 0.84);
   --bg-code: #f8fafc;
   --bg-hover: #f1f5f9;
 
@@ -19,7 +19,16 @@
   --text-muted: #64748b;
 
   --accent: #0284c7;
-  --accent-soft: rgba(2, 132, 199, 0.09);
+  --accent-soft: rgba(2, 132, 199, 0.1);
+  --indigo: #4f46e5;
+  --indigo-bg: #eef2ff;
+  --indigo-border: #c7d2fe;
+  --violet: #7c3aed;
+  --violet-bg: #f5f3ff;
+  --violet-border: #ddd6fe;
+  --teal: #0d9488;
+  --teal-bg: #f0fdfa;
+  --teal-border: #99f6e4;
   --emerald: #059669;
   --emerald-bg: #ecfdf5;
   --emerald-border: #a7f3d0;

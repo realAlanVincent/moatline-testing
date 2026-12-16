@@ -18,11 +18,11 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
   const broken = Boolean(chainResult && !chainResult.valid);
 
   const gates = [
-    { step: "Step 1", name: "Kill Switch", state: killed ? "HALTED" : "ARMED", alert: killed },
-    { step: "Step 2", name: "Threat Scanner", state: "9 Regex Rules", alert: false },
-    { step: "Step 3", name: "HITL Replay", state: `${pending} Pending`, alert: false },
-    { step: "Step 4", name: "sqlglot AST", state: "SELECT + HITL", alert: false },
-    { step: "Step 5", name: "SHA-256 Chain", state: broken ? "TAMPERED" : "INTACT", alert: broken },
+    { step: "Step 1", name: "Kill Switch", state: killed ? "HALTED" : "ARMED", tone: "gate-rose", alert: killed },
+    { step: "Step 2", name: "Threat Scanner", state: "9 Regex Rules", tone: "gate-violet", alert: false },
+    { step: "Step 3", name: "HITL Replay", state: `${pending} Pending`, tone: "gate-amber", alert: false },
+    { step: "Step 4", name: "sqlglot AST", state: "SELECT + HITL", tone: "gate-sky", alert: false },
+    { step: "Step 5", name: "SHA-256 Chain", state: broken ? "TAMPERED" : "INTACT", tone: "gate-emerald", alert: broken },
   ];
 
   return (
@@ -35,16 +35,16 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
       </div>
 
       <section className="kpi-grid">
-        <div className="kpi-card">
+        <div className="kpi-card kpi-indigo">
           <div className="kpi-head">
             <span className="kpi-label">Total Requests</span>
-            <span className="kpi-icon"><Activity size={16} /></span>
+            <span className="kpi-icon kpi-icon-indigo"><Activity size={16} /></span>
           </div>
-          <span className="kpi-value">{loading && !stats ? "—" : <CountUp value={total} />}</span>
+          <span className="kpi-value" style={{ color: "var(--indigo)" }}>{loading && !stats ? "—" : <CountUp value={total} />}</span>
           <span className="kpi-hint">{stats ? `${Number(stats.avg_latency_ms).toFixed(1)} ms avg latency` : "Waiting for traffic"}</span>
         </div>
 
-        <div className="kpi-card">
+        <div className="kpi-card kpi-emerald">
           <div className="kpi-head">
             <span className="kpi-label">Allowed</span>
             <span className="kpi-icon kpi-icon-emerald"><ShieldCheck size={16} /></span>
@@ -53,7 +53,7 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
           <span className="kpi-hint">{pct(allowed)}% pass rate</span>
         </div>
 
-        <div className="kpi-card">
+        <div className="kpi-card kpi-crimson">
           <div className="kpi-head">
             <span className="kpi-label">Blocked</span>
             <span className="kpi-icon kpi-icon-crimson"><ShieldAlert size={16} /></span>
@@ -62,10 +62,10 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
           <span className="kpi-hint">{stats ? `${stats.block_rate}% block rate` : "0% block rate"}</span>
         </div>
 
-        <button type="button" className="kpi-card clickable" onClick={() => onNavigate("approvals")}>
+        <button type="button" className="kpi-card kpi-amber clickable" onClick={() => onNavigate("approvals")}>
           <div className="kpi-head">
             <span className="kpi-label">Pending Approvals</span>
-            <span className={`kpi-icon ${pending > 0 ? "kpi-icon-amber" : ""}`}><Clock size={16} /></span>
+            <span className="kpi-icon kpi-icon-amber"><Clock size={16} /></span>
           </div>
           <span className="kpi-value" style={{ color: pending > 0 ? "var(--amber)" : "var(--text-primary)" }}>
             {loading && !stats ? "—" : <CountUp value={pending} />}
@@ -83,7 +83,7 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
         </div>
         <div className="pipeline-grid">
           {gates.map((g) => (
-            <div key={g.step} className={`gate-card ${g.alert ? "gate-alert" : ""}`}>
+            <div key={g.step} className={`gate-card ${g.tone} ${g.alert ? "gate-alert" : ""}`}>
               <span className="gate-step">{g.step}</span>
               <strong style={{ fontSize: "0.86rem" }}>{g.name}</strong>
               <span className="mono muted" style={{ fontSize: "0.75rem" }}>{g.state}</span>

@@ -8,16 +8,17 @@ import { MoatlineLogo } from "./Badge";
 
 export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refreshing }) {
   const consoleTabs = [
-    { id: "overview", label: "Overview", icon: Activity, count: null, amber: false },
+    { id: "overview", label: "Overview", icon: Activity, tone: "nav-sky", count: null, amber: false },
     {
       id: "approvals",
       label: "Approvals",
       icon: FileCheck2,
+      tone: "nav-amber",
       count: stats?.pending_approvals > 0 ? stats.pending_approvals : null,
       amber: true,
     },
-    { id: "audit", label: "Audit Log", icon: ScrollText, count: stats?.total_logs ?? 0, amber: false },
-    { id: "database", label: "Database", icon: Database, count: null, amber: false },
+    { id: "audit", label: "Audit Log", icon: ScrollText, tone: "nav-emerald", count: stats?.total_logs ?? 0, amber: false },
+    { id: "database", label: "Database", icon: Database, tone: "nav-violet", count: null, amber: false },
   ];
 
   function renderBtn(tab) {
@@ -27,7 +28,7 @@ export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refr
       <button
         key={tab.id}
         type="button"
-        className={`nav-item ${active ? "active" : ""}`}
+        className={`nav-item ${tab.tone} ${active ? "active" : ""}`}
         onClick={() => onSelectTab(tab.id)}
         aria-current={active ? "page" : undefined}
       >
@@ -59,7 +60,7 @@ export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refr
         {consoleTabs.map(renderBtn)}
 
         <div className="nav-section" style={{ marginTop: "10px" }}>Testing</div>
-        {renderBtn({ id: "lab", label: "Demo Lab", icon: FlaskConical, count: null, amber: false })}
+        {renderBtn({ id: "lab", label: "Demo Lab", icon: FlaskConical, tone: "nav-teal", count: null, amber: false })}
       </nav>
 
       <div className="sidebar-footer">

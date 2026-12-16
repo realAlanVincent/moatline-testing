@@ -1,33 +1,41 @@
 /*
- * Core application shell layout: fixed sidebar, frosted glass top bar, subtle dot grid, and soft aurora.
+ * Core application shell layout: frosted colorful sidebar, glass top bar, dot grid, and pastel aurora mesh.
  * Imported by main.jsx and styled using variables from theme.css.
  */
 
 .app-shell { display: flex; min-height: 100vh; position: relative; overflow-x: clip; }
 .app-shell::before {
-  content: ""; position: fixed; inset: -28% -12% auto -12%; height: 480px; pointer-events: none; z-index: 0;
-  background: radial-gradient(circle at 22% 35%, rgba(2, 132, 199, 0.06), transparent 55%),
-              radial-gradient(circle at 78% 18%, rgba(5, 150, 105, 0.05), transparent 50%);
+  content: ""; position: fixed; inset: -28% -12% auto -12%; height: 540px; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(circle at 15% 32%, rgba(56, 189, 248, 0.16), transparent 46%),
+    radial-gradient(circle at 48% 16%, rgba(139, 92, 246, 0.11), transparent 45%),
+    radial-gradient(circle at 76% 28%, rgba(52, 211, 153, 0.13), transparent 46%),
+    radial-gradient(circle at 92% 45%, rgba(251, 191, 36, 0.09), transparent 40%);
   animation: auroraFloat 18s ease-in-out infinite;
 }
 .app-shell::after {
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
   background-image: radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px);
   background-size: 28px 28px;
-  mask-image: radial-gradient(ellipse 80% 55% at 60% 10%, #000 15%, transparent 90%);
-  opacity: 0.45;
+  mask-image: radial-gradient(ellipse 85% 60% at 60% 10%, #000 20%, transparent 90%);
+  opacity: 0.42;
 }
 
 .sidebar {
   position: relative; z-index: 10;
-  width: 244px; flex-shrink: 0; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px);
+  width: 244px; flex-shrink: 0; background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(14px);
   border-right: 1px solid var(--border);
   display: flex; flex-direction: column; padding: 18px 12px; gap: 18px;
 }
 
 .sidebar-brand { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px; }
 .brand-lockup { display: flex; align-items: center; gap: 10px; }
-.brand-name { font-weight: 700; font-size: 1.06rem; letter-spacing: -0.025em; line-height: 1.1; }
+.brand-name {
+  font-weight: 800; font-size: 1.08rem; letter-spacing: -0.025em; line-height: 1.1;
+  background: linear-gradient(120deg, #0284c7, #4f46e5, #0d9488, #0284c7);
+  background-size: 240% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: gradientFlow 9s ease infinite;
+}
 .brand-sub { font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; }
 
 .nav-section { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); padding: 4px 10px 2px; }
@@ -38,17 +46,27 @@
   padding: 9px 11px; border: 1px solid transparent; border-radius: var(--radius-sm);
   background: transparent; color: var(--text-secondary); font-size: 0.87rem; font-weight: 500;
   cursor: pointer; text-align: left;
-  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.22s ease, transform 0.16s ease;
 }
-.nav-item svg { transition: transform 0.18s ease, color 0.18s ease; }
-.nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
-.nav-item:hover svg { transform: translateX(2px); color: var(--accent); }
+.nav-item svg { transition: transform 0.2s ease, color 0.2s ease; }
+.nav-item:hover { background: var(--bg-surface); color: var(--text-primary); transform: translateX(2px); }
+.nav-item:hover svg { transform: scale(1.08); }
 .nav-item.active {
-  background: linear-gradient(90deg, rgba(2, 132, 199, 0.08), rgba(248, 250, 252, 0.96));
+  background: linear-gradient(90deg, rgba(2, 132, 199, 0.09), rgba(255, 255, 255, 0.96));
   border-color: var(--border); color: var(--text-primary); font-weight: 600;
-  box-shadow: inset 3px 0 0 var(--accent), 0 1px 4px rgba(15, 23, 42, 0.05);
+  box-shadow: inset 3px 0 0 var(--nav-accent, var(--accent)), 0 2px 8px rgba(15, 23, 42, 0.05);
 }
-.nav-item.active svg { color: var(--accent); }
+.nav-item.active svg { color: var(--nav-accent, var(--accent)); }
+.nav-sky { --nav-accent: #0284c7; }
+.nav-sky.active { background: linear-gradient(90deg, rgba(2, 132, 199, 0.1), #fff); }
+.nav-amber { --nav-accent: #d97706; }
+.nav-amber.active { background: linear-gradient(90deg, rgba(217, 119, 6, 0.1), #fff); }
+.nav-emerald { --nav-accent: #059669; }
+.nav-emerald.active { background: linear-gradient(90deg, rgba(5, 150, 105, 0.1), #fff); }
+.nav-violet { --nav-accent: #7c3aed; }
+.nav-violet.active { background: linear-gradient(90deg, rgba(124, 58, 237, 0.1), #fff); }
+.nav-teal { --nav-accent: #0d9488; }
+.nav-teal.active { background: linear-gradient(90deg, rgba(13, 148, 136, 0.1), #fff); }
 
 .nav-item-left { display: flex; align-items: center; gap: 9px; }
 .nav-count {
