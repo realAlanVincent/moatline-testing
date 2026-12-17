@@ -119,11 +119,11 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }: Ai
       <div className="page-head" style={{ alignItems: "center" }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <Badge tone="blue">AI Assistant</Badge>
-            <strong>Ask AI to Query Postgres or Draft Emails (<code className="mono">/api/query</code>)</strong>
+            <Badge tone="blue">Local Ollama</Badge>
+            <strong>Ask Local AI to Query Postgres, Draft Emails, or Issue Refunds (<code className="mono">/api/query</code>)</strong>
           </div>
           <p className="page-sub">
-            AI picks <code className="mono">sql_query</code> or <code className="mono">send_email</code>, passes through Moatline, and shows live DB rows or drafted emails.
+            Local Ollama (<code className="mono">qwen3</code> via Vulkan) picks <code className="mono">sql_query</code>, <code className="mono">send_email</code>, <code className="mono">issue_refund</code>, or <code className="mono">delete_user</code>, passes through all 6 Moatline gates, and scans outputs for PII.
           </p>
         </div>
         {onViewDatabase && (

@@ -75,6 +75,16 @@ export interface StatusData {
   status: string;
   killed: boolean;
   auth_required: boolean;
+  llm_provider?: string;
+  llm_model?: string;
+  llm_endpoint?: string;
+  llm_accel?: string;
+  llm_reachable?: boolean;
+  llm_model_available?: boolean;
+  llm_detail?: string | null;
+  database_backend?: string;
+  ml_model?: string;
+  ml_device?: string;
 }
 
 export interface StatsData {

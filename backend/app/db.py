@@ -1,9 +1,7 @@
 """Configures the SQLAlchemy engine, session helper, table creation, and demo seed data.
 Called by main.py at boot, FastAPI routes via Depends(get_db), and sandbox reset."""
 
-import os
 from collections.abc import Generator
-from typing import Any
 
 from fastapi import Request
 from sqlalchemy import Engine, bindparam, create_engine, inspect, select, text
@@ -137,13 +135,10 @@ DEMO_INTERNAL_SECRETS = [
 
 
 def create_db_engine(database_url: str) -> Engine:
-    """Create a SQLAlchemy engine for SQLite or PostgreSQL."""
+    """Create a SQLAlchemy engine for SQLite or local PostgreSQL."""
     if database_url.startswith("sqlite"):
         return create_engine(database_url, connect_args={"check_same_thread": False})
-    pool_opts: dict[str, Any] = {"pool_pre_ping": True}
-    if os.getenv("VERCEL"):
-        pool_opts.update({"pool_size": 2, "max_overflow": 3})
-    return create_engine(database_url, **pool_opts)
+    return create_engine(database_url, pool_pre_ping=True)
 
 
 def make_session_factory(database_url: str) -> sessionmaker[Session]:

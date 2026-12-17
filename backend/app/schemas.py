@@ -70,6 +70,16 @@ class StatusResponse(BaseModel):
     status: str
     killed: bool
     auth_required: bool = False
+    llm_provider: str = "ollama"
+    llm_model: str = "qwen3:4b"
+    llm_endpoint: str = "http://localhost:11434"
+    llm_accel: str = "vulkan"
+    llm_reachable: bool = False
+    llm_model_available: bool = False
+    llm_detail: str | None = None
+    database_backend: str = "sqlite"
+    ml_model: str = "mguard-int8"
+    ml_device: str = "CPUExecutionProvider"
 
 
 class StatsResponse(BaseModel):

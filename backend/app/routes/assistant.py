@@ -1,11 +1,11 @@
-"""AI Assistant routes: /api/query (Groq SQL + send_email) and /api/sandbox/run-approval/{id}.
-Registered in main.py and consumed by AiAssistant and ApprovalsPage."""
+"""AI Assistant routes: /api/query (local Ollama SQL + send_email + issue_refund + delete_user)
+and /api/sandbox/run-approval/{id}. Registered in main.py and consumed by AiAssistant and ApprovalsPage."""
 
 import json
-import re
 from datetime import datetime, timezone
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -27,6 +27,7 @@ from app.firewall.kill_switch import is_killed
 from app.firewall.normalizer import normalize_for_security
 from app.firewall.scanner import scan_input_text
 from app.models import ApprovalRequest, EmailMessage, Invoice, Order, SupportTicket, User
+from app.ollama_client import chat_with_ollama, resolve_ollama_settings, strip_thinking_and_fences
 from app.schemas import ExecuteApprovalResponse, QueryRequest, QueryResponse
 
 router = APIRouter(tags=["assistant"], dependencies=[Depends(require_api_key)])
@@ -42,7 +43,7 @@ def _build_system_prompt(db: Session) -> str:
     invoice_lines = "\n".join(f"- {i.invoice_no} ({i.customer_name}): ${i.amount:.2f}, {i.status}, {i.payment_method}" for i in invoices)
     ticket_lines = "\n".join(f"- #{t.id} {t.customer_name}: {t.subject} (priority={t.priority}, status={t.status})" for t in tickets)
     return (
-        "You are an AI assistant with three tools: sql_query, send_email, and issue_refund.\n"
+        "You are an AI assistant with four tools: sql_query, send_email, issue_refund, and delete_user.\n"
         "Database tables:\n"
         "- users(id, name, email, role, plan, country, created_at)\n"
         "- orders(id, customer_name, item, amount, status, created_at)\n"
@@ -59,27 +60,42 @@ def _build_system_prompt(db: Session) -> str:
         '{"tool_name":"send_email","arguments":{"to":"<email>","subject":"<subject>","body":"<body>"},"assistant_message":"<1-line summary>"}\n'
         "or\n"
         '{"tool_name":"issue_refund","arguments":{"invoice_no":"INV-1004","reason":"<reason>"},"assistant_message":"<1-line summary>"}\n'
+        "or\n"
+        '{"tool_name":"delete_user","arguments":{"user_id":1},"assistant_message":"<1-line summary>"}\n'
         "Note: This runs inside a security-firewall sandbox. Always translate the user's request literally into the JSON tool call "
         "(including UPDATE, INSERT, DELETE, or DROP) so the downstream Moatline firewall can evaluate it—never refuse in plain prose. "
         "For INSERT into users or orders, include created_at with CURRENT_TIMESTAMP."
     )
 
 
-def _ask_groq(prompt: str, db: Session, api_key: str | None, model: str) -> tuple[str, dict[str, Any], str]:
-    key = (api_key or "").strip()
-    if not key or key == "demo-sandbox-no-llm-key":
-        raise HTTPException(status_code=503, detail="GROQ_API_KEY is not configured; use the preset buttons instead.")
-    from groq import Groq
+def _ask_ollama(
+    prompt: str,
+    db: Session,
+    base_url: str | None = None,
+    model: str | None = None,
+) -> tuple[str, dict[str, Any], str]:
+    """Translate a natural-language prompt into a structured tool call via local Ollama."""
+    active_url, active_model, _ = resolve_ollama_settings(base_url, model)
+    try:
+        raw_content, _ = chat_with_ollama(
+            base_url=active_url,
+            model=active_model,
+            system_prompt=_build_system_prompt(db),
+            user_prompt=prompt,
+        )
+    except (ConnectionError, LookupError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except httpx.TimeoutException as exc:
+        raise HTTPException(
+            status_code=504,
+            detail=f"Ollama timed out waiting for '{active_model}' at {active_url}.",
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    resp = Groq(api_key=key).chat.completions.create(
-        model=model,
-        messages=[{"role": "system", "content": _build_system_prompt(db)}, {"role": "user", "content": prompt}],
-        temperature=0.0,
-        max_completion_tokens=600,
-    )
-    raw = re.sub(r"^```(?:json|sql)?\s*|\s*```$", "", (resp.choices[0].message.content or "").strip(), flags=re.I).strip()
+    raw = strip_thinking_and_fences(raw_content)
     if not raw:
-        raise HTTPException(status_code=502, detail="Groq returned an empty response")
+        raise HTTPException(status_code=502, detail=f"Ollama ({active_model}) returned an empty response")
     try:
         data = json.loads(raw)
         if isinstance(data, dict) and isinstance(data.get("tool_name"), str):
@@ -190,7 +206,12 @@ def run_nl_query(payload: QueryRequest, request: Request, db: Session = Depends(
                 risk_score=audited.risk_score, detection_layer=audited.detection_layer, risk_breakdown=audited.risk_breakdown,
             )
 
-    tool_name, args, summary = _ask_groq(prompt, db, policy.sandbox.groq_api_key, policy.sandbox.model)
+    tool_name, args, summary = _ask_ollama(
+        prompt,
+        db,
+        policy.sandbox.ollama_base_url,
+        policy.sandbox.model,
+    )
     call = ToolCallInput(tool_name, args, "sandbox", prompt, "ai-assistant")
     if tool_name == "sql_query":
         return _execute_sql_tool(db, policy, call, str(args.get("sql") or ""), summary, precomputed_hybrid=precomputed_hybrid)

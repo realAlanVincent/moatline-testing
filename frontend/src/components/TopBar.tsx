@@ -73,6 +73,19 @@ export default function TopBar({
       <div className="topbar-group">
         <strong style={{ fontSize: "0.98rem", letterSpacing: "-0.01em" }}>{TITLES[activeTab] || "moatline"}</strong>
         <Badge tone={healthTone} pulse={online && !killed}>{healthLabel}</Badge>
+        {online && (
+          <>
+            <Badge tone={status?.llm_reachable && status?.llm_model_available ? "blue" : "amber"}>
+              Ollama {status?.llm_model || "qwen3:4b"} ({status?.llm_accel === "vulkan" ? "Vulkan" : "CPU"})
+            </Badge>
+            <Badge tone="teal">
+              {status?.ml_model || "mguard-int8"} (CPU)
+            </Badge>
+            <Badge tone="violet">
+              {status?.database_backend === "pgvector" ? "pgvector" : status?.database_backend || "local db"}
+            </Badge>
+          </>
+        )}
       </div>
 
       <div className="topbar-group">

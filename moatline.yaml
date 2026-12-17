@@ -67,9 +67,9 @@ approvals:
     - SQL_NON_SELECT_INSERT
 
 sandbox:
-  groq_api_key: "${GROQ_API_KEY:-}"
+  ollama_base_url: "${OLLAMA_BASE_URL:-http://localhost:11434}"
   database_url: "${DATABASE_URL:-sqlite:///./moatline.db}"
-  model: "openai/gpt-oss-120b"
+  model: "${OLLAMA_MODEL:-qwen3:4b}"
 
 ai_firewall:
   enabled: true

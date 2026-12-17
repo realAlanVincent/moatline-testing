@@ -24,6 +24,7 @@ def test_policy_redaction_and_default_tool_deny(tmp_path: Path):
     with TestClient(app) as client:
         policy_json = client.get("/api/policy").json()
         assert "groq_api_key" not in policy_json.get("sandbox", {})
+        assert "ollama_base_url" in policy_json.get("sandbox", {})
         assert "database_url" not in policy_json.get("sandbox", {})
 
         eval_res = client.post("/v1/evaluate", json={"tool_name": "shell_exec", "arguments": {"cmd": "ls"}})
@@ -123,7 +124,10 @@ def test_users_seed_and_send_email_hitl_execution(tmp_path: Path):
 def test_api_key_authentication(tmp_path: Path):
     app = _make_app(tmp_path, "moatline.yaml", api_key="secret-token")
     with TestClient(app) as client:
-        assert client.get("/api/status").json()["auth_required"] is True
+        status_json = client.get("/api/status").json()
+        assert status_json["auth_required"] is True
+        assert status_json["llm_provider"] == "ollama"
+        assert status_json["ml_device"] == "CPUExecutionProvider"
         assert client.post("/v1/evaluate", json={"tool_name": "sql_query", "arguments": {"sql": "SELECT * FROM orders LIMIT 1"}}).status_code == 401
         ok = client.post(
             "/v1/evaluate",

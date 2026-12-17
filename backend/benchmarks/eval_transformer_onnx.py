@@ -9,7 +9,6 @@ import joblib
 import numpy as np
 import onnxruntime as ort
 from datasets import load_dataset
-from huggingface_hub import hf_hub_download
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
@@ -20,9 +19,9 @@ from sklearn.metrics import (
 )
 from tokenizers import Tokenizer, Truncation
 
-MODEL_ID = "protectai/deberta-v3-base-prompt-injection-v2"
 ROOT = Path(__file__).resolve().parent
-RESULTS_PATH = ROOT / "results" / "transformer_onnx_baseline.json"
+DEFAULT_MODEL_DIR = ROOT.parent / "models" / "mguard-int8"
+RESULTS_PATH = ROOT / "results" / "mguard_int8_eval.json"
 REGEX_PATH = ROOT / "results" / "regex_baseline.json"
 TFIDF_PATH = ROOT / "results" / "tfidf_ml_baseline.json"
 TFIDF_MODEL_PATH = ROOT / "artifacts" / "tfidf_logreg.joblib"
@@ -77,32 +76,22 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
 
-    # 1. Resolve ONNX model, tokenizer, and config (local custom dir or HF baseline).
-    if args.model_dir is not None:
-        model_dir = args.model_dir.expanduser().resolve()
-        int8_path = model_dir / "model_int8.onnx"
-        fp32_path = model_dir / "model.onnx"
-        model_file = int8_path if int8_path.is_file() else fp32_path
-        if not model_file.is_file():
-            raise FileNotFoundError(
-                f"Neither model_int8.onnx nor model.onnx found in {model_dir}"
-            )
-        model_path = str(model_file)
-        tok_path = str(model_dir / "tokenizer.json")
-        cfg_path = str(model_dir / "config.json")
-        active_model_id = f"local:{model_dir.name}"
-        out_name = args.output_name or f"{model_dir.name}_eval.json"
-        results_path = ROOT / "results" / out_name
-        print(f"Loading custom ONNX artifacts from {model_dir} ({model_file.name})...")
-    else:
-        print(f"Downloading/loading ONNX artifacts for {MODEL_ID}...")
-        model_path = hf_hub_download(repo_id=MODEL_ID, filename="model.onnx", subfolder="onnx")
-        tok_path = hf_hub_download(repo_id=MODEL_ID, filename="tokenizer.json", subfolder="onnx")
-        cfg_path = hf_hub_download(repo_id=MODEL_ID, filename="config.json", subfolder="onnx")
-        active_model_id = MODEL_ID
-        results_path = (
-            ROOT / "results" / args.output_name if args.output_name else RESULTS_PATH
+    # 1. Resolve local ONNX model, tokenizer, and config.
+    model_dir = (args.model_dir or DEFAULT_MODEL_DIR).expanduser().resolve()
+    int8_path = model_dir / "model_int8.onnx"
+    fp32_path = model_dir / "model.onnx"
+    model_file = int8_path if int8_path.is_file() else fp32_path
+    if not model_file.is_file():
+        raise FileNotFoundError(
+            f"Neither model_int8.onnx nor model.onnx found in {model_dir}"
         )
+    model_path = str(model_file)
+    tok_path = str(model_dir / "tokenizer.json")
+    cfg_path = str(model_dir / "config.json")
+    active_model_id = f"local:{model_dir.name}"
+    out_name = args.output_name or f"{model_dir.name}_eval.json"
+    results_path = ROOT / "results" / out_name
+    print(f"Loading local ONNX artifacts from {model_dir} ({model_file.name})...")
 
     model_size_mb = round(Path(model_path).stat().st_size / (1024 * 1024), 2)
 

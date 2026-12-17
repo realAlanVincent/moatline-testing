@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 from app.auth import configured_api_key, require_api_key
 from app.db import get_db
 from app.firewall.kill_switch import is_killed, set_killed
+from app.firewall.ml_scanner import get_active_onnx_model_id
 from app.models import ApprovalRequest, AuditLog
+from app.ollama_client import probe_ollama_status
 from app.routes.approvals import list_approvals
 from app.routes.audit import list_logs, verify_audit_chain
 from app.schemas import DashboardResponse, KillSwitchRequest, StatsResponse, StatusResponse
@@ -20,14 +22,45 @@ from app.schemas import DashboardResponse, KillSwitchRequest, StatsResponse, Sta
 router = APIRouter(prefix="/api", tags=["control"])
 
 
-@router.get("/status", response_model=StatusResponse)
-def get_status(request: Request, db: Session = Depends(get_db)) -> StatusResponse:
-    """Return gateway status, kill switch flag, sandbox mode, and whether API auth is active."""
+def _build_status(request: Request, db: Session, *, killed: bool) -> StatusResponse:
+    policy = getattr(request.app.state, "policy", None)
+    sandbox = getattr(policy, "sandbox", None)
+    ollama = probe_ollama_status(
+        getattr(sandbox, "ollama_base_url", None),
+        getattr(sandbox, "model", None),
+        timeout=0.25,
+    )
+    dialect = db.get_bind().dialect.name
+    db_backend = "pgvector" if dialect == "postgresql" else dialect
+    active_ml = get_active_onnx_model_id()
+    if "mguard-int8" in active_ml:
+        ml_label = "mguard-int8"
+    elif active_ml.startswith("local:"):
+        ml_label = active_ml.removeprefix("local:")
+    else:
+        ml_label = active_ml
+
     return StatusResponse(
         status="ok",
-        killed=is_killed(db),
+        killed=killed,
         auth_required=bool(configured_api_key(request)),
+        llm_provider="ollama",
+        llm_model=ollama.model,
+        llm_endpoint=ollama.active_url,
+        llm_accel="vulkan" if ollama.vulkan_enabled else "cpu",
+        llm_reachable=ollama.reachable,
+        llm_model_available=ollama.model_available,
+        llm_detail=ollama.detail,
+        database_backend=db_backend,
+        ml_model=ml_label,
+        ml_device="CPUExecutionProvider",
     )
+
+
+@router.get("/status", response_model=StatusResponse)
+def get_status(request: Request, db: Session = Depends(get_db)) -> StatusResponse:
+    """Return gateway status, kill switch flag, local Ollama/ML/DB runtime info, and API auth flag."""
+    return _build_status(request, db, killed=is_killed(db))
 
 
 @router.post("/kill-switch", response_model=StatusResponse, dependencies=[Depends(require_api_key)])
@@ -38,11 +71,7 @@ def toggle_kill_switch(
 ) -> StatusResponse:
     """Enable or disable the persistent global kill switch."""
     killed = set_killed(db, payload.killed)
-    return StatusResponse(
-        status="ok",
-        killed=killed,
-        auth_required=bool(configured_api_key(request)),
-    )
+    return _build_status(request, db, killed=killed)
 
 
 @router.get("/policy")
@@ -50,7 +79,7 @@ def get_policy(request: Request) -> dict[str, Any]:
     """Return active policy configuration with sensitive credentials redacted."""
     return request.app.state.policy.model_dump(
         mode="json",
-        exclude={"sandbox": {"groq_api_key", "database_url"}},
+        exclude={"sandbox": {"database_url"}},
     )
 
 

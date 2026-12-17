@@ -111,11 +111,11 @@ export function RiskMeter({ score = 0, breakdown = null, compact = false }: Risk
   const pct = (val: unknown) => `${Math.round(Math.max(0, Math.min(1, Number(val ?? 0))) * 100)}%`;
   const hasDeberta = bd.ml_deberta !== null && bd.ml_deberta !== undefined;
   const mlModelLabel =
-    bd.ml_tier === "groq_prompt_guard"
-      ? "Prompt Guard"
-      : typeof bd.ml_model === "string" && bd.ml_model.startsWith("local:")
-        ? "mGuard INT8"
-        : "DeBERTa";
+    typeof bd.ml_model === "string" && bd.ml_model.startsWith("local:")
+      ? bd.ml_model.includes("tfidf")
+        ? "TF-IDF"
+        : "mGuard INT8"
+      : "mGuard INT8";
   const piiEntities = Array.isArray(bd.pii_entities) ? bd.pii_entities : [];
   const recentBlocks = Number(bd.recent_blocks ?? 0);
 

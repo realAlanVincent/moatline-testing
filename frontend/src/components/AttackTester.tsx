@@ -232,7 +232,7 @@ export default function AttackTester({ onComplete, onGoToApprovals, onNotify }: 
           <Badge tone="slate">Step 2</Badge>
           <strong>Attack &amp; Approval Simulator</strong>
         </div>
-        <p className="page-sub">Click any preset below to test the 5-step firewall without calling an external LLM.</p>
+        <p className="page-sub">Click any preset below to test the 6-gate local firewall without invoking Ollama.</p>
       </div>
 
       <div className="preset-grid">

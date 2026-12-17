@@ -1,4 +1,4 @@
-"""Hybrid ML prompt-injection scanner using a two-tier TF-IDF + ONNX DeBERTa-v3 cascade."""
+"""Hybrid ML prompt-injection scanner using a local TF-IDF + CPU ONNX mGuard-INT8 cascade."""
 
 from __future__ import annotations
 
@@ -16,21 +16,19 @@ from typing import Any
 
 try:
     import joblib
-except ImportError:  # pragma: no cover - optional on lightweight serverless
+except ImportError:  # pragma: no cover
     joblib = None  # type: ignore[assignment]
 
 try:
     import numpy as np
-except ImportError:  # pragma: no cover - optional on lightweight serverless
+except ImportError:  # pragma: no cover
     np = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
 
-MODEL_ID = "protectai/deberta-v3-base-prompt-injection-v2"
 DEFAULT_CUSTOM_ONNX_DIR = (
     Path(__file__).resolve().parents[2] / "models" / "mguard-int8"
 )
-GROQ_PROMPT_GUARD_MODEL = "meta-llama/llama-prompt-guard-2-86m"
 TFIDF_MODEL_PATH = (
     Path(__file__).resolve().parents[2]
     / "benchmarks"
@@ -48,7 +46,7 @@ _WORD_TOKEN_RE = re.compile(r"(?u)\b\w\w+\b")
 
 @dataclass(frozen=True)
 class MlScanResult:
-    """Result from the hybrid ML prompt-injection cascade."""
+    """Result from the local hybrid ML prompt-injection cascade."""
 
     tfidf_score: float
     deberta_score: float | None
@@ -67,7 +65,7 @@ def _softmax_stable(logits: np.ndarray) -> np.ndarray:
 
 @lru_cache(maxsize=1)
 def _load_tfidf_model() -> Any:
-    """Lazily load the trained TF-IDF + LogisticRegression pipeline."""
+    """Lazily load the trained local TF-IDF + LogisticRegression pipeline."""
     if joblib is None:
         raise RuntimeError("joblib is not installed")
     return joblib.load(TFIDF_MODEL_PATH)
@@ -136,8 +134,8 @@ def _score_tfidf_pure_python(text: str) -> float:
 
 
 def _score_tfidf(text: str) -> float:
-    """Score text with pure-Python fallback on Vercel or when joblib/sklearn are absent."""
-    if os.getenv("VERCEL") or joblib is None:
+    """Score text using local scikit-learn TF-IDF pipeline with pure-Python fallback."""
+    if joblib is None:
         return _score_tfidf_pure_python(text)
     try:
         tfidf_model = _load_tfidf_model()
@@ -147,16 +145,15 @@ def _score_tfidf(text: str) -> float:
 
 
 def _resolve_custom_onnx_dir() -> Path | None:
-    """Return a local custom ONNX model directory if configured or present on disk."""
+    """Return the local ONNX model directory from MOATLINE_CUSTOM_ONNX_DIR or backend/models/mguard-int8."""
     env_dir = os.getenv("MOATLINE_CUSTOM_ONNX_DIR", "").strip()
     if env_dir:
         candidate = Path(env_dir).expanduser()
         if candidate.is_dir():
             return candidate
         logger.warning(
-            "MOATLINE_CUSTOM_ONNX_DIR=%r does not exist; falling back to %s.",
+            "MOATLINE_CUSTOM_ONNX_DIR=%r does not exist; falling back to local TF-IDF.",
             env_dir,
-            MODEL_ID,
         )
         return None
 
@@ -209,33 +206,28 @@ def _resolve_injection_label_index(id2label: dict[str, str]) -> int:
 
 
 def get_active_onnx_model_id() -> str:
-    """Return the active ONNX model identifier or local directory path."""
+    """Return the active local ONNX directory identifier or TF-IDF fallback identifier."""
     custom_dir = _resolve_custom_onnx_dir()
     if custom_dir is not None:
         return f"local:{custom_dir}"
-    return MODEL_ID
+    return "local:tfidf_fallback"
 
 
 @lru_cache(maxsize=1)
 def _load_deberta_onnx() -> tuple[Any, Any, int, set[str]]:
-    """Lazily load the ONNX transformer session, compiled tokenizer, and injection label index."""
-    if os.getenv("VERCEL"):
-        raise RuntimeError("Local ONNX DeBERTa is disabled in Vercel serverless mode.")
-
+    """Lazily load the local ONNX transformer session on CPUExecutionProvider (never downloads)."""
     import onnxruntime as ort
     from tokenizers import Tokenizer, Truncation
 
     custom_dir = _resolve_custom_onnx_dir()
-    if custom_dir is not None:
-        model_path, tok_path, cfg_path = _resolve_local_onnx_artifacts(custom_dir)
-        active_source = f"local:{custom_dir}"
-    else:
-        from huggingface_hub import hf_hub_download
+    if custom_dir is None:
+        raise FileNotFoundError(
+            f"Local ONNX model directory not found at {DEFAULT_CUSTOM_ONNX_DIR} "
+            "(runtime Hugging Face downloads are disabled)."
+        )
 
-        model_path = hf_hub_download(repo_id=MODEL_ID, filename="model.onnx", subfolder="onnx")
-        tok_path = hf_hub_download(repo_id=MODEL_ID, filename="tokenizer.json", subfolder="onnx")
-        cfg_path = hf_hub_download(repo_id=MODEL_ID, filename="config.json", subfolder="onnx")
-        active_source = MODEL_ID
+    model_path, tok_path, cfg_path = _resolve_local_onnx_artifacts(custom_dir)
+    active_source = f"local:{custom_dir}"
 
     with open(cfg_path, encoding="utf-8") as f:
         id2label = json.load(f)["id2label"]
@@ -247,12 +239,12 @@ def _load_deberta_onnx() -> tuple[Any, Any, int, set[str]]:
 
     session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
     expected_inputs = {inp.name for inp in session.get_inputs()}
-    logger.info("Loaded ONNX prompt-injection model (%s) on CPUExecutionProvider", active_source)
+    logger.info("Loaded local ONNX prompt-injection model (%s) on CPUExecutionProvider", active_source)
     return session, compiled_tok, inj_idx, expected_inputs
 
 
 def _predict_deberta_prob(text: str) -> float:
-    """Tokenize one prompt, run ONNX inference, and return P(INJECTION)."""
+    """Tokenize one prompt, run local CPU ONNX inference, and return P(INJECTION)."""
     session, compiled_tok, inj_idx, expected_inputs = _load_deberta_onnx()
     enc = compiled_tok.encode(text)
     feed = {
@@ -265,65 +257,14 @@ def _predict_deberta_prob(text: str) -> float:
     return float(_softmax_stable(logits)[inj_idx])
 
 
-def _parse_prompt_guard_score(raw: str) -> float:
-    """Parse Groq Llama Prompt Guard 2 output into a probability in [0.0, 1.0]."""
-    cleaned = raw.strip()
-    try:
-        return max(0.0, min(1.0, float(cleaned)))
-    except ValueError:
-        pass
-
-    match = re.search(r"\b(1(?:\.0+)?|0(?:\.\d+)?)\b", cleaned)
-    if match:
-        return max(0.0, min(1.0, float(match.group(1))))
-
-    upper = cleaned.upper()
-    if any(tok in upper for tok in ("INJECTION", "JAILBREAK", "MALICIOUS")):
-        return 0.95
-    if any(tok in upper for tok in ("BENIGN", "SAFE")):
-        return 0.05
-
-    raise ValueError(f"Unparseable Prompt Guard response: {raw!r}")
-
-
-def _resolve_groq_key(groq_api_key: str | None = None) -> str | None:
-    """Resolve an active Groq API key from the policy override or environment."""
-    key = (groq_api_key if groq_api_key is not None else os.getenv("GROQ_API_KEY", "")).strip()
-    if not key or key == "demo-sandbox-no-llm-key":
-        return None
-    return key
-
-
-def _predict_groq_prompt_guard_prob(text: str, groq_api_key: str | None = None) -> float:
-    """Score a gray-zone prompt using Groq's hosted meta-llama/llama-prompt-guard-2-86m."""
-    api_key = _resolve_groq_key(groq_api_key)
-    if not api_key:
-        raise RuntimeError("GROQ_API_KEY is not configured")
-
-    from groq import Groq
-
-    client = Groq(api_key=api_key, timeout=5.0)
-    resp = client.chat.completions.create(
-        model=GROQ_PROMPT_GUARD_MODEL,
-        messages=[{"role": "user", "content": text}],
-        max_tokens=16,
-        temperature=0.0,
-    )
-    content = (resp.choices[0].message.content or "").strip() if resp.choices else ""
-    if not content:
-        raise ValueError("Groq Prompt Guard returned an empty response")
-    return _parse_prompt_guard_score(content)
-
-
 def scan_prompt_ml(
     text: str,
     *,
     low_threshold: float = 0.10,
     high_threshold: float = 0.75,
     use_transformer: bool = True,
-    groq_api_key: str | None = None,
 ) -> MlScanResult:
-    """Score a prompt using TF-IDF fast-paths and an optional ONNX DeBERTa-v3 gray-zone cascade."""
+    """Score a prompt using local TF-IDF fast-paths and local mGuard-INT8 CPU ONNX gray-zone cascade."""
     if not text or not text.strip():
         return MlScanResult(
             tfidf_score=0.0,
@@ -367,41 +308,20 @@ def scan_prompt_ml(
             latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
         )
 
-    # Gray zone: invoke local ONNX DeBERTa-v3 first (unless in Vercel serverless mode),
-    # then optional Groq Prompt Guard 2 86M fallback, else TF-IDF fallback.
-    if not os.getenv("VERCEL"):
-        try:
-            p_deberta = _predict_deberta_prob(text)
-            combined = 1.0 - (1.0 - p_tfidf) * (1.0 - p_deberta)
-            return MlScanResult(
-                tfidf_score=p_tfidf,
-                deberta_score=p_deberta,
-                combined_score=combined,
-                used_transformer=True,
-                tier_triggered="deberta_cascade",
-                latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
-            )
-        except Exception as exc:
-            logger.warning("DeBERTa ONNX cascade unavailable, trying cloud/TF-IDF fallback: %s", exc)
-
-    if _resolve_groq_key(groq_api_key):
-        try:
-            p_groq = (
-                _predict_groq_prompt_guard_prob(text, groq_api_key=groq_api_key)
-                if groq_api_key is not None
-                else _predict_groq_prompt_guard_prob(text)
-            )
-            combined = 1.0 - (1.0 - p_tfidf) * (1.0 - p_groq)
-            return MlScanResult(
-                tfidf_score=p_tfidf,
-                deberta_score=p_groq,
-                combined_score=combined,
-                used_transformer=True,
-                tier_triggered="groq_prompt_guard",
-                latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
-            )
-        except Exception as exc:
-            logger.warning("Groq Prompt Guard fallback failed, using TF-IDF fallback: %s", exc)
+    # Gray zone: invoke local CPU ONNX mGuard-INT8, falling back gracefully to local TF-IDF.
+    try:
+        p_deberta = _predict_deberta_prob(text)
+        combined = 1.0 - (1.0 - p_tfidf) * (1.0 - p_deberta)
+        return MlScanResult(
+            tfidf_score=p_tfidf,
+            deberta_score=p_deberta,
+            combined_score=combined,
+            used_transformer=True,
+            tier_triggered="deberta_cascade",
+            latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
+        )
+    except Exception as exc:
+        logger.warning("Local ONNX cascade unavailable, using TF-IDF fallback: %s", exc)
 
     return MlScanResult(
         tfidf_score=p_tfidf,

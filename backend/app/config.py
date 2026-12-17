@@ -119,14 +119,22 @@ class ApprovalsConfig(_StrictModel):
 
 
 class SandboxConfig(_StrictModel):
-    groq_api_key: str | None = None
+    ollama_base_url: str = "http://localhost:11434"
     database_url: str | None = None
-    model: str = "openai/gpt-oss-120b"
+    model: str = "qwen3:4b"
 
-    @field_validator("groq_api_key", "database_url")
+    @field_validator("database_url")
     @classmethod
     def _empty_to_none(cls, value: str | None) -> str | None:
         return value.strip() or None if isinstance(value, str) else value
+
+    @field_validator("ollama_base_url", "model")
+    @classmethod
+    def _strip_or_default(cls, value: str, info: Any) -> str:
+        cleaned = value.strip() if isinstance(value, str) else ""
+        if cleaned:
+            return cleaned.rstrip("/") if info.field_name == "ollama_base_url" else cleaned
+        return "http://localhost:11434" if info.field_name == "ollama_base_url" else "qwen3:4b"
 
 
 class AiFirewallConfig(_StrictModel):

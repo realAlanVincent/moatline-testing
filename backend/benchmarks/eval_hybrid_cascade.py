@@ -8,7 +8,6 @@ import joblib
 import numpy as np
 import onnxruntime as ort
 from datasets import load_dataset
-from huggingface_hub import hf_hub_download
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
@@ -21,8 +20,8 @@ from tokenizers import Tokenizer, Truncation
 
 from app.firewall.scanner import scan_input_text
 
-MODEL_ID = "protectai/deberta-v3-base-prompt-injection-v2"
 ROOT = Path(__file__).resolve().parent
+DEFAULT_MODEL_DIR = ROOT.parent / "models" / "mguard-int8"
 RESULTS_PATH = ROOT / "results" / "hybrid_cascade_benchmark.json"
 REGEX_PATH = ROOT / "results" / "regex_baseline.json"
 TFIDF_PATH = ROOT / "results" / "tfidf_ml_baseline.json"
@@ -58,10 +57,11 @@ def compute_metrics(y_true: np.ndarray, y_probs: list[float], latencies_ms: list
 
 
 def load_deberta_predictor():
-    """Load ONNX DeBERTa-v3 model and compiled Rust tokenizer."""
-    model_path = hf_hub_download(repo_id=MODEL_ID, filename="model.onnx", subfolder="onnx")
-    tok_path = hf_hub_download(repo_id=MODEL_ID, filename="tokenizer.json", subfolder="onnx")
-    cfg_path = hf_hub_download(repo_id=MODEL_ID, filename="config.json", subfolder="onnx")
+    """Load local ONNX mGuard-INT8 model and compiled Rust tokenizer."""
+    int8_path = DEFAULT_MODEL_DIR / "model_int8.onnx"
+    model_path = str(int8_path if int8_path.is_file() else (DEFAULT_MODEL_DIR / "model.onnx"))
+    tok_path = str(DEFAULT_MODEL_DIR / "tokenizer.json")
+    cfg_path = str(DEFAULT_MODEL_DIR / "config.json")
 
     with open(cfg_path, encoding="utf-8") as f:
         id2label = json.load(f)["id2label"]

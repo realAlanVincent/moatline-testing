@@ -156,8 +156,11 @@ def _extract_ml_risk(ml_res: Any) -> tuple[float, float | None, float, str, floa
     ml_deberta = round(ml_res.deberta_score, 4) if ml_res.deberta_score is not None else None
     ml_combined = round(ml_res.combined_score, 4)
     ml_tier = ml_res.tier_triggered
-    if ml_res.deberta_score is not None and ml_res.deberta_score < 0.05 and ml_res.tfidf_score < 0.70:
-        ml_risk = min(ml_res.tfidf_score * 0.5, 0.30)
+    if ml_res.deberta_score is not None:
+        if ml_res.deberta_score < 0.05 and ml_res.tfidf_score < 0.70:
+            ml_risk = min(ml_res.tfidf_score * 0.5, 0.30)
+        else:
+            ml_risk = round(0.35 * ml_res.tfidf_score + 0.65 * ml_res.deberta_score, 4)
     else:
         ml_risk = ml_res.combined_score
     return ml_tfidf, ml_deberta, ml_combined, ml_tier, ml_risk
@@ -185,14 +188,12 @@ def evaluate_hybrid_risk(
         orig_res = scan_prompt_ml(
             req.input_text,
             use_transformer=ai_cfg.use_transformer,
-            groq_api_key=policy.sandbox.groq_api_key,
         )
         ml_tfidf, ml_deberta, ml_combined, ml_tier, ml_risk = _extract_ml_risk(orig_res)
         if obfuscation_flags and norm.normalized != req.input_text:
             norm_res = scan_prompt_ml(
                 norm.normalized,
                 use_transformer=ai_cfg.use_transformer,
-                groq_api_key=policy.sandbox.groq_api_key,
             )
             n_tfidf, n_deberta, n_combined, n_tier, n_risk = _extract_ml_risk(norm_res)
             if n_risk > ml_risk or (n_risk == ml_risk and n_combined > ml_combined):
@@ -341,8 +342,11 @@ def evaluate_request(
                 ml_deberta = risk_breakdown.get("ml_deberta")
                 ml_tfidf = float(risk_breakdown.get("ml_tfidf") or 0.0)
                 ml_combined = float(risk_breakdown.get("ml_combined") or 0.0)
-                if ml_deberta is not None and ml_deberta < 0.05 and ml_tfidf < 0.70:
-                    ml_risk = min(ml_tfidf * 0.5, 0.30)
+                if ml_deberta is not None:
+                    if ml_deberta < 0.05 and ml_tfidf < 0.70:
+                        ml_risk = min(ml_tfidf * 0.5, 0.30)
+                    else:
+                        ml_risk = round(0.35 * ml_tfidf + 0.65 * ml_deberta, 4)
                 else:
                     ml_risk = ml_combined
                 behavior_risk = float(risk_breakdown.get("behavior_risk") or 0.0)
@@ -367,22 +371,6 @@ def evaluate_request(
                 db, req,
                 GuardVerdict(
                     "BLOCKED", block_rule, ai_reason, findings=ai_findings,
-                    risk_score=risk_score, detection_layer="hybrid_ai", risk_breakdown=risk_breakdown,
-                ),
-                started, record_audit,
-            )
-        if risk_score >= policy.ai_firewall.medium_risk_threshold and policy.approvals.enabled:
-            hitl_reason = f"Medium hybrid AI risk ({risk_score}/100): {ai_reason}"
-            pending = create_pending_approval(
-                db, protocol=req.protocol, tool_name=req.tool_name, actor=req.actor,
-                input_text=req.input_text, arguments=req.arguments,
-                rule_triggered="AI_RISK_REQUIRE_APPROVAL", reason=hitl_reason,
-                risk_score=risk_score, risk_breakdown=json.dumps(risk_breakdown, sort_keys=True, default=str),
-            )
-            return _finalize(
-                db, req,
-                GuardVerdict(
-                    "REQUIRE_APPROVAL", "AI_RISK_REQUIRE_APPROVAL", hitl_reason, approval_id=pending.id,
                     risk_score=risk_score, detection_layer="hybrid_ai", risk_breakdown=risk_breakdown,
                 ),
                 started, record_audit,
@@ -418,6 +406,23 @@ def evaluate_request(
             GuardVerdict(
                 decision, rule, reason, findings=[finding],
                 risk_score=final_risk, detection_layer=layer, risk_breakdown=updated_breakdown,
+            ),
+            started, record_audit,
+        )
+
+    if policy.ai_firewall.enabled and risk_score >= policy.ai_firewall.medium_risk_threshold and policy.approvals.enabled:
+        hitl_reason = f"Medium hybrid AI risk ({risk_score}/100): {ai_reason}"
+        pending = create_pending_approval(
+            db, protocol=req.protocol, tool_name=req.tool_name, actor=req.actor,
+            input_text=req.input_text, arguments=req.arguments,
+            rule_triggered="AI_RISK_REQUIRE_APPROVAL", reason=hitl_reason,
+            risk_score=risk_score, risk_breakdown=json.dumps(risk_breakdown, sort_keys=True, default=str),
+        )
+        return _finalize(
+            db, req,
+            GuardVerdict(
+                "REQUIRE_APPROVAL", "AI_RISK_REQUIRE_APPROVAL", hitl_reason, approval_id=pending.id,
+                risk_score=risk_score, detection_layer="hybrid_ai", risk_breakdown=risk_breakdown,
             ),
             started, record_audit,
         )

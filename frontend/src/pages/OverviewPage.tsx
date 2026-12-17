@@ -39,8 +39,8 @@ export default function OverviewPage({
   const gates = [
     { step: "Step 1", name: "Kill Switch", state: killed ? "HALTED" : "ARMED", tone: "gate-rose", alert: killed },
     { step: "Step 2", name: "Fast Regex", state: "Secrets & Keys", tone: "gate-violet", alert: false },
-    { step: "Step 3", name: "Hybrid AI + NER", state: "TF-IDF · DeBERTa · spaCy", tone: "gate-amber", alert: false },
-    { step: "Step 4", name: "HITL + sqlglot AST", state: `${pending} Pending · AST`, tone: "gate-sky", alert: false },
+    { step: "Step 3", name: "Hybrid AI + NER", state: `TF-IDF · ${status?.ml_model || "mguard-int8"} (CPU) · spaCy`, tone: "gate-amber", alert: false },
+    { step: "Step 4", name: "HITL + sqlglot AST", state: `${pending} Pending · ${status?.database_backend || "pgvector"}`, tone: "gate-sky", alert: false },
     { step: "Step 5", name: "SHA-256 Chain", state: broken ? "TAMPERED" : "INTACT", tone: "gate-emerald", alert: broken },
   ];
 

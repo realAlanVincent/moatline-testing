@@ -102,8 +102,8 @@ def test_support_tickets_outbound_dlp_catches_credit_card(tmp_path: Path, monkey
     app = _make_app(tmp_path)
     monkeypatch.setattr(
         assistant,
-        "_ask_groq",
-        lambda prompt, db, api_key, model: (
+        "_ask_ollama",
+        lambda prompt, db, base_url, model: (
             "sql_query",
             {"sql": "SELECT * FROM support_tickets LIMIT 10"},
             "Fetched support tickets",

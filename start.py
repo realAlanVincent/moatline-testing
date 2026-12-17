@@ -85,19 +85,51 @@ def _free_port(label: str, port: int) -> None:
 
 
 def start_postgres(db_url: str | None) -> None:
-    """Start local moatline-db Docker container and wait for PostgreSQL readiness."""
-    res = subprocess.run(["docker", "start", "moatline-db"], capture_output=True, text=True, check=False)
-    if res.returncode != 0:
-        sys.exit(f"Error: Failed to start moatline-db.\n{(res.stderr or res.stdout).strip()}")
+    """Start local PostgreSQL Docker container (docker compose postgres or moatline-db) and wait for readiness."""
     port = urllib.parse.urlparse((db_url or "").strip()).port or 5432
-    deadline = time.monotonic() + 10.0
+    if _port_open(port):
+        return
+
+    compose_file = ROOT_DIR / "docker-compose.yml"
+    started = False
+    if compose_file.exists():
+        res = subprocess.run(
+            ["docker", "compose", "up", "-d", "postgres"],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        started = res.returncode == 0
+    if not started:
+        res = subprocess.run(["docker", "start", "moatline-db"], capture_output=True, text=True, check=False)
+        if res.returncode != 0:
+            sys.exit(
+                "Error: Failed to start local PostgreSQL container.\n"
+                f"Tried `docker compose up -d postgres` and `docker start moatline-db`.\n"
+                f"{(res.stderr or res.stdout).strip()}"
+            )
+
+    deadline = time.monotonic() + 15.0
     while time.monotonic() < deadline:
-        if subprocess.run(["docker", "exec", "moatline-db", "pg_isready", "-q"], capture_output=True, check=False).returncode == 0:
-            return
         if _port_open(port):
             return
-        time.sleep(0.15)
-    sys.exit("Error: moatline-db started, but PostgreSQL did not become ready within 10s.")
+        time.sleep(0.2)
+    sys.exit("Error: PostgreSQL container started, but port 5432 did not become ready within 15s.")
+
+
+def _format_ollama_banner(status_data: dict | bool | None) -> str:
+    """Format Ollama endpoint, model, and Vulkan acceleration status from /api/status."""
+    data = status_data if isinstance(status_data, dict) else {}
+    endpoint = str(data.get("llm_endpoint") or _read_env_value("OLLAMA_BASE_URL") or "http://localhost:11434")
+    model = str(data.get("llm_model") or _read_env_value("OLLAMA_MODEL") or "qwen3:4b")
+    accel = str(data.get("llm_accel") or ("vulkan" if (_read_env_value("OLLAMA_VULKAN") or "1") != "0" else "cpu"))
+    vulkan_note = "OLLAMA_VULKAN=1 (GPU/Vulkan)" if accel == "vulkan" else "OLLAMA_VULKAN=0 (CPU)"
+    if data.get("llm_reachable"):
+        model_state = "ready" if data.get("llm_model_available") else f"NOT PULLED (run: ollama pull {model})"
+        return f"  Ollama: {endpoint} | Model: {model} [{model_state}] | {vulkan_note}"
+    detail = data.get("llm_detail") or f"Start Ollama with OLLAMA_VULKAN=1 (or OLLAMA_HOST=0.0.0.0:11434 on Windows host for WSL2)."
+    return f"  Ollama: NOT REACHABLE at {endpoint} | Model: {model} | {vulkan_note}\n          {detail}"
 
 
 def _http_ok(url: str) -> dict | bool:
@@ -198,7 +230,20 @@ def main(argv: Sequence[str] | None = None) -> None:
         _stop_procs(procs)
         sys.exit(0 if stop else "Error: Timed out waiting for servers.")
 
-    print(f"\nmoatline is running:\n  UI:     http://localhost:{args.ui_port}\n  API:    http://localhost:{args.api_port}\n  Policy: {cfg_path.name}\nPress Ctrl+C to stop.\n")
+    ollama_banner = _format_ollama_banner(status_data)
+    db_backend = status_data.get("database_backend", "postgres") if isinstance(status_data, dict) else "postgres"
+    ml_model = status_data.get("ml_model", "mguard-int8") if isinstance(status_data, dict) else "mguard-int8"
+    ml_device = status_data.get("ml_device", "CPUExecutionProvider") if isinstance(status_data, dict) else "CPUExecutionProvider"
+    print(
+        f"\nmoatline is running (100% local-first offline mode):\n"
+        f"  UI:     http://localhost:{args.ui_port}\n"
+        f"  API:    http://localhost:{args.api_port}\n"
+        f"  Policy: {cfg_path.name}\n"
+        f"  DB:     {db_backend}\n"
+        f"  ML:     {ml_model} ({ml_device})\n"
+        f"{ollama_banner}\n"
+        f"Press Ctrl+C to stop.\n"
+    )
 
     while not stop and all(p.poll() is None for p in procs):
         time.sleep(0.2)

@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import lru_cache
 import logging
-import os
 import re
 import time
 from typing import Any
@@ -156,10 +155,7 @@ def _scan_pii_fallback(text: str, min_score: float) -> list[tuple[str, float, in
 
 @lru_cache(maxsize=1)
 def get_analyzer() -> Any:
-    """Lazily build and cache Presidio AnalyzerEngine bound to en_core_web_sm."""
-    if os.getenv("VERCEL"):
-        raise RuntimeError("Presidio/spaCy analyzer is disabled in Vercel serverless mode.")
-
+    """Lazily build and cache Presidio AnalyzerEngine bound to local en_core_web_sm."""
     from presidio_analyzer import AnalyzerEngine
     from presidio_analyzer.nlp_engine import NlpEngineProvider
 
