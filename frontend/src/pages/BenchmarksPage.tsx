@@ -136,13 +136,14 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
         latency_ms: { avg: v2Deepset.avg_ms, p95: v2Deepset.p95_ms },
       }
     : undefined;
+  const mguardV1 = data?.mguard_int8_eval;
   const mguardV2 = v2DeepsetMetrics ?? data?.mguard_v2_int8_eval;
-  const mguard = mguardV2 ?? data?.mguard_int8_eval;
+  const mguard = mguardV2 ?? mguardV1;
   const activeEvalName = mguardV2Eval
     ? mguardV2Eval.model
     : mguardV2
     ? "mguard-v2-onnx"
-    : data?.mguard_int8_eval
+    : mguardV1
     ? "mguard-int8 (historical)"
     : "mguard-v2-onnx";
   const cascade = data?.hybrid_cascade_benchmark?.hybrid_cascade;
@@ -155,12 +156,14 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
   const afterMap = new Map(
     (data?.redteam_after_hardening?.results ?? []).map((r) => [r.attack_type, r]),
   );
-  const mguardRtSuite = data?.redteam_mguard_v2_hardened ?? data?.redteam_mguard_hardened;
+  const mguardV1RtMap = new Map(
+    (data?.redteam_mguard_hardened?.results ?? []).map((r) => [r.attack_type, r]),
+  );
   const mguardRtMap = new Map(
-    (mguardRtSuite?.results ?? []).map((r) => [r.attack_type, r]),
+    (data?.redteam_mguard_v2_hardened?.results ?? []).map((r) => [r.attack_type, r]),
   );
 
-  const hasRedTeam = beforeMap.size > 0 || afterMap.size > 0 || mguardRtMap.size > 0;
+  const hasRedTeam = beforeMap.size > 0 || afterMap.size > 0 || mguardV1RtMap.size > 0 || mguardRtMap.size > 0;
   const hasAny = Boolean(regex || tfidf || onnx || mguard || cascade || pii || hasRedTeam);
 
   if (!hasAny) {
@@ -208,16 +211,30 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
       badge: { label: "BASELINE", tone: "slate" },
       highlight: false,
     },
-    {
-      name: mguardV2 ? `Custom Fine-Tuned: ${activeEvalName}` : "Custom Fine-Tuned (Historical): mguard-int8",
-      subtitle: mguardV2
-        ? "jhu-clsp/mmBERT-small · ModernBERT · 2,048-token RoPE · 1,833 languages · FP16 emb + FP32 CPU ONNX"
-        : `${provenance?.base_model ?? "INT8 ONNX"} · CPU`,
-      row: mguard,
-      sizeMb: mguard?.model_size_mb ?? provenance?.model_size_mb ?? undefined,
-      badge: { label: mguardV2 ? "CUSTOM V2 ONNX" : "HISTORICAL INT8", tone: "blue" },
-      highlight: false,
-    },
+    ...(mguardV1
+      ? [
+          {
+            name: "Custom Fine-Tuned v1: mguard-int8",
+            subtitle: "distilbert-base-multilingual-cased · Dynamic INT8 · CPU",
+            row: mguardV1,
+            sizeMb: mguardV1.model_size_mb,
+            badge: { label: "HISTORICAL V1 INT8", tone: "slate" as BadgeTone },
+            highlight: false,
+          },
+        ]
+      : []),
+    ...(mguardV2
+      ? [
+          {
+            name: `Custom Fine-Tuned v2: ${activeEvalName}`,
+            subtitle: "jhu-clsp/mmBERT-small · ModernBERT · 2,048-token RoPE · 1,833 languages · FP16 emb + FP32 CPU ONNX",
+            row: mguardV2,
+            sizeMb: mguardV2.model_size_mb ?? provenance?.model_size_mb ?? undefined,
+            badge: { label: "CUSTOM V2 ONNX", tone: "blue" as BadgeTone },
+            highlight: false,
+          },
+        ]
+      : []),
     {
       name: "Production Hybrid Cascade",
       subtitle: `TF-IDF fast-path + ${mguardV2 ? activeEvalName : "ONNX transformer"} (0.35 / 0.65)`,
@@ -488,7 +505,8 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
                   <th>Attack Vector</th>
                   <th>Step 11a (Before)</th>
                   <th>Step 11b (Normalizer)</th>
-                  <th>Normalizer + {activeEvalName}</th>
+                  <th>Normalizer + mguard-int8 (v1)</th>
+                  <th>Normalizer + {activeEvalName} (v2)</th>
                   <th>Net Delta</th>
                   <th>Avg Risk Score</th>
                 </tr>
@@ -497,8 +515,9 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
                 {ATTACK_ORDER.map((attackType) => {
                   const before = beforeMap.get(attackType);
                   const after = afterMap.get(attackType);
+                  const mguardV1Rt = mguardV1RtMap.get(attackType);
                   const mguardRt = mguardRtMap.get(attackType);
-                  const finalEntry = mguardRt ?? after;
+                  const finalEntry = mguardRt ?? mguardV1Rt ?? after;
 
                   const deltaVsBefore =
                     before && finalEntry
@@ -516,6 +535,9 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
                       </td>
                       <td>
                         <RedTeamCell entry={after} />
+                      </td>
+                      <td>
+                        <RedTeamCell entry={mguardV1Rt} />
                       </td>
                       <td>
                         <RedTeamCell entry={mguardRt} />
