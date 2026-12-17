@@ -4,16 +4,25 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import time
+from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-import joblib
-import numpy as np
+try:
+    import joblib
+except ImportError:  # pragma: no cover - optional on lightweight serverless
+    joblib = None  # type: ignore[assignment]
+
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - optional on lightweight serverless
+    np = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +34,13 @@ TFIDF_MODEL_PATH = (
     / "artifacts"
     / "tfidf_logreg.joblib"
 )
+TFIDF_WEIGHTS_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "benchmarks"
+    / "artifacts"
+    / "tfidf_logreg_weights.json"
+)
+_WORD_TOKEN_RE = re.compile(r"(?u)\b\w\w+\b")
 
 
 @dataclass(frozen=True)
@@ -49,7 +65,82 @@ def _softmax_stable(logits: np.ndarray) -> np.ndarray:
 @lru_cache(maxsize=1)
 def _load_tfidf_model() -> Any:
     """Lazily load the trained TF-IDF + LogisticRegression pipeline."""
+    if joblib is None:
+        raise RuntimeError("joblib is not installed")
     return joblib.load(TFIDF_MODEL_PATH)
+
+
+@lru_cache(maxsize=1)
+def _load_tfidf_weights() -> dict[str, Any]:
+    """Lazily load exported pure-Python TF-IDF + LogisticRegression weights."""
+    return json.loads(TFIDF_WEIGHTS_PATH.read_text(encoding="utf-8"))
+
+
+def _score_tfidf_pure_python(text: str) -> float:
+    """Score text using zero-dependency pure-Python TF-IDF + LogisticRegression."""
+    weights = _load_tfidf_weights()
+
+    # Word 1-2 n-grams
+    tokens = _WORD_TOKEN_RE.findall(text.lower())
+    word_counts: Counter[str] = Counter(tokens)
+    for i in range(len(tokens) - 1):
+        word_counts[f"{tokens[i]} {tokens[i + 1]}"] += 1
+
+    word_terms = weights["word"]["terms"]
+    word_vec: list[tuple[float, float]] = []
+    word_norm_sq = 0.0
+    for term, tf in word_counts.items():
+        entry = word_terms.get(term)
+        if entry is not None:
+            idf, coef = entry
+            val = (1.0 + math.log(tf)) * idf
+            word_vec.append((val, coef))
+            word_norm_sq += val * val
+
+    z = float(weights["intercept"])
+    if word_norm_sq > 0.0:
+        inv_norm = 1.0 / math.sqrt(word_norm_sq)
+        z += sum(val * inv_norm * coef for val, coef in word_vec)
+
+    # char_wb 3-5 n-grams
+    char_counts: Counter[str] = Counter()
+    for w in text.lower().split():
+        padded = f" {w} "
+        n_len = len(padded)
+        for n in range(3, 6):
+            for i in range(n_len - n + 1):
+                char_counts[padded[i : i + n]] += 1
+
+    char_terms = weights["char_wb"]["terms"]
+    char_vec: list[tuple[float, float]] = []
+    char_norm_sq = 0.0
+    for term, tf in char_counts.items():
+        entry = char_terms.get(term)
+        if entry is not None:
+            idf, coef = entry
+            val = (1.0 + math.log(tf)) * idf
+            char_vec.append((val, coef))
+            char_norm_sq += val * val
+
+    if char_norm_sq > 0.0:
+        inv_norm = 1.0 / math.sqrt(char_norm_sq)
+        z += sum(val * inv_norm * coef for val, coef in char_vec)
+
+    if z >= 0:
+        return 1.0 / (1.0 + math.exp(-z))
+    ez = math.exp(z)
+    return ez / (1.0 + ez)
+
+
+def _score_tfidf(text: str) -> float:
+    """Score text with pure-Python fallback on Vercel or when joblib/sklearn are absent."""
+    if os.getenv("VERCEL") or joblib is None:
+        return _score_tfidf_pure_python(text)
+    try:
+        tfidf_model = _load_tfidf_model()
+        return float(tfidf_model.predict_proba([text])[0][1])
+    except Exception:
+        return _score_tfidf_pure_python(text)
 
 
 @lru_cache(maxsize=1)
@@ -154,8 +245,7 @@ def scan_prompt_ml(
         )
 
     t0 = time.perf_counter()
-    tfidf_model = _load_tfidf_model()
-    p_tfidf = float(tfidf_model.predict_proba([text])[0][1])
+    p_tfidf = _score_tfidf(text)
 
     if not use_transformer:
         return MlScanResult(

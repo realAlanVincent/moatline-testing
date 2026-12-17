@@ -5,7 +5,7 @@
   "outputDirectory": "frontend/dist",
   "functions": {
     "api/index.py": {
-      "includeFiles": "{moatline*.yaml,backend/benchmarks/artifacts/*.joblib,backend/benchmarks/results/*.json}"
+      "includeFiles": "{moatline*.yaml,backend/benchmarks/artifacts/tfidf_logreg_weights.json,backend/benchmarks/results/*.json}"
     }
   },
   "rewrites": [
