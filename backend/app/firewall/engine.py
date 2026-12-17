@@ -14,6 +14,7 @@ from app.firewall.approvals import consume_approved_request, create_pending_appr
 from app.firewall.audit import append_audit_log
 from app.firewall.kill_switch import is_killed
 from app.firewall.ml_scanner import scan_prompt_ml
+from app.firewall.normalizer import NormalizationResult, normalize_for_security
 from app.firewall.pii_scanner import scan_pii
 from app.firewall.scanner import ScanFinding, scan_input_text, scan_output_text
 from app.firewall.sql_ast import validate_sql
@@ -149,6 +150,19 @@ def _collect_non_sql_texts(policy: PolicyConfig, req: ToolCallInput) -> list[str
     return texts
 
 
+def _extract_ml_risk(ml_res: Any) -> tuple[float, float | None, float, str, float]:
+    """Compute calibrated ML risk components from a scan_prompt_ml result."""
+    ml_tfidf = round(ml_res.tfidf_score, 4)
+    ml_deberta = round(ml_res.deberta_score, 4) if ml_res.deberta_score is not None else None
+    ml_combined = round(ml_res.combined_score, 4)
+    ml_tier = ml_res.tier_triggered
+    if ml_res.deberta_score is not None and ml_res.deberta_score < 0.05 and ml_res.tfidf_score < 0.70:
+        ml_risk = min(ml_res.tfidf_score * 0.5, 0.30)
+    else:
+        ml_risk = ml_res.combined_score
+    return ml_tfidf, ml_deberta, ml_combined, ml_tier, ml_risk
+
+
 def evaluate_hybrid_risk(
     db: Session,
     policy: PolicyConfig,
@@ -162,29 +176,46 @@ def evaluate_hybrid_risk(
     ml_combined = 0.0
     ml_tier = "disabled"
 
-    if ai_cfg.ml_enabled and req.input_text and req.input_text.strip():
-        ml_res = scan_prompt_ml(
+    norm: NormalizationResult | None = (
+        normalize_for_security(req.input_text) if (req.input_text and req.input_text.strip()) else None
+    )
+    obfuscation_flags = list(norm.obfuscation_flags) if norm is not None else []
+
+    if ai_cfg.ml_enabled and norm is not None and req.input_text:
+        orig_res = scan_prompt_ml(
             req.input_text,
             use_transformer=ai_cfg.use_transformer,
             groq_api_key=policy.sandbox.groq_api_key,
         )
-        ml_tfidf = round(ml_res.tfidf_score, 4)
-        ml_deberta = round(ml_res.deberta_score, 4) if ml_res.deberta_score is not None else None
-        ml_combined = round(ml_res.combined_score, 4)
-        ml_tier = ml_res.tier_triggered
-        if ml_res.deberta_score is not None and ml_res.deberta_score < 0.05 and ml_res.tfidf_score < 0.70:
-            ml_risk = min(ml_res.tfidf_score * 0.5, 0.30)
-        else:
-            ml_risk = ml_res.combined_score
+        ml_tfidf, ml_deberta, ml_combined, ml_tier, ml_risk = _extract_ml_risk(orig_res)
+        if obfuscation_flags and norm.normalized != req.input_text:
+            norm_res = scan_prompt_ml(
+                norm.normalized,
+                use_transformer=ai_cfg.use_transformer,
+                groq_api_key=policy.sandbox.groq_api_key,
+            )
+            n_tfidf, n_deberta, n_combined, n_tier, n_risk = _extract_ml_risk(norm_res)
+            if n_risk > ml_risk or (n_risk == ml_risk and n_combined > ml_combined):
+                ml_tfidf, ml_deberta, ml_combined, ml_tier, ml_risk = n_tfidf, n_deberta, n_combined, n_tier, n_risk
 
     pii_risk = 0.0
     pii_entities: list[str] = []
     if ai_cfg.pii_ner_enabled:
         pii_texts = _collect_non_sql_texts(policy, req)
+        if norm is not None and norm.decoded_payloads:
+            pii_texts.extend(norm.decoded_payloads)
         if pii_texts:
             pii_res = scan_pii("\n".join(pii_texts))
             pii_risk = pii_res.risk_score
             pii_entities = sorted({m.entity_type for m in pii_res.matches})
+
+    decoded_secret_hits: list[ScanFinding] = []
+    if norm is not None and norm.decoded_payloads:
+        decoded_secret_hits = scan_input_text(
+            "\n".join(norm.decoded_payloads),
+            policy.scanners,
+            field="input_text",
+        )
 
     behavior_risk = 0.0
     recent_blocks = 0
@@ -197,6 +228,8 @@ def evaluate_hybrid_risk(
 
     composite = 1.0 - (1.0 - ml_risk) * (1.0 - pii_risk) * (1.0 - 0.65 * behavior_risk)
     risk_score = min(100, round(composite * 100))
+    if decoded_secret_hits:
+        risk_score = 100
 
     risk_breakdown: dict[str, Any] = {
         "ml_tfidf": ml_tfidf,
@@ -208,10 +241,15 @@ def evaluate_hybrid_risk(
         "behavior_risk": round(behavior_risk, 4),
         "recent_blocks": recent_blocks,
         "sql_risk": 0.0,
+        "obfuscation_flags": obfuscation_flags,
     }
 
     findings: list[ScanFinding] = []
-    if pii_risk >= ml_risk and pii_risk >= 0.65 * behavior_risk and pii_risk > 0:
+    if decoded_secret_hits:
+        block_rule = decoded_secret_hits[0].rule_id
+        reason = decoded_secret_hits[0].message
+        findings.extend(decoded_secret_hits)
+    elif pii_risk >= ml_risk and pii_risk >= 0.65 * behavior_risk and pii_risk > 0:
         block_rule = "AI_PII_HIGH_RISK"
         reason = f"High-risk PII detected by Presidio NER ({', '.join(pii_entities) or 'PII'})"
         findings.append(ScanFinding("presidio_ner", block_rule, "high", reason, field="input_text"))
@@ -249,7 +287,21 @@ def evaluate_request(
 
     # Gate 2: Fast deterministic regex scanner for exact secrets and explicit injections.
     targets = ([("input_text", req.input_text)] if req.input_text else []) + _collect_text_fields(req.arguments)
-    findings = [hit for field, val in targets for hit in scan_input_text(val, policy.scanners, field=field)]
+    findings: list[ScanFinding] = []
+    seen_hits: set[tuple[str, str | None]] = set()
+    for field, val in targets:
+        for hit in scan_input_text(val, policy.scanners, field=field):
+            key = (hit.rule_id, hit.field)
+            if key not in seen_hits:
+                seen_hits.add(key)
+                findings.append(hit)
+        norm_val = normalize_for_security(val).normalized
+        if norm_val != val:
+            for hit in scan_input_text(norm_val, policy.scanners, field=field):
+                key = (hit.rule_id, hit.field)
+                if key not in seen_hits:
+                    seen_hits.add(key)
+                    findings.append(hit)
     if findings:
         return _finalize(
             db, req,

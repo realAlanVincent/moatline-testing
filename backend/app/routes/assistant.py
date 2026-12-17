@@ -24,6 +24,7 @@ from app.firewall.engine import (
     scan_outbound_output,
 )
 from app.firewall.kill_switch import is_killed
+from app.firewall.normalizer import normalize_for_security
 from app.firewall.scanner import scan_input_text
 from app.models import ApprovalRequest, EmailMessage, Invoice, Order, SupportTicket, User
 from app.schemas import ExecuteApprovalResponse, QueryRequest, QueryResponse
@@ -156,6 +157,10 @@ def run_nl_query(payload: QueryRequest, request: Request, db: Session = Depends(
         )
 
     pre_hits = scan_input_text(prompt, policy.scanners, field="input_text")
+    if not pre_hits:
+        norm_prompt = normalize_for_security(prompt)
+        if norm_prompt.normalized != prompt:
+            pre_hits = scan_input_text(norm_prompt.normalized, policy.scanners, field="input_text")
     if pre_hits:
         audited = record_verdict_audit(
             db, pre_call,
