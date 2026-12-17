@@ -116,7 +116,7 @@ export default function OutputDlpTester({ onAction, onNotify }: OutputDlpTesterP
       <textarea
         id="output-dlp-textarea"
         className="input mono"
-        rows={4}
+        rows={10}
         style={{ width: "100%", resize: "vertical", fontSize: "0.82rem", lineHeight: 1.45 }}
         value={outputText}
         onChange={(e) => setOutputText(e.target.value)}
