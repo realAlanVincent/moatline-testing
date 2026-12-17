@@ -80,9 +80,16 @@ def _ask_groq(prompt: str, db: Session, api_key: str | None, model: str) -> tupl
     return "sql_query", {"sql": raw}, ""
 
 
-def _execute_sql_tool(db: Session, policy: PolicyConfig, call: ToolCallInput, raw_sql: str, summary: str) -> QueryResponse:
+def _execute_sql_tool(
+    db: Session,
+    policy: PolicyConfig,
+    call: ToolCallInput,
+    raw_sql: str,
+    summary: str,
+    precomputed_hybrid: tuple[int, dict[str, Any], list[Any], str, str] | None = None,
+) -> QueryResponse:
     """Validate SQL through Moatline, run safe SELECT queries, and scan output rows."""
-    verdict = evaluate_request(db, policy, call, record_audit=False)
+    verdict = evaluate_request(db, policy, call, record_audit=False, precomputed_hybrid=precomputed_hybrid)
     safe_sql = (verdict.sanitized_arguments or {}).get("sql", "")
     if verdict.decision != "ALLOWED" or not safe_sql.strip():
         audited = record_verdict_audit(db, call, verdict)
@@ -149,8 +156,10 @@ def run_nl_query(payload: QueryRequest, request: Request, db: Session = Depends(
             risk_score=audited.risk_score, detection_layer=audited.detection_layer, risk_breakdown=audited.risk_breakdown,
         )
 
+    precomputed_hybrid = None
     if policy.ai_firewall.enabled:
-        risk_score, risk_breakdown, ai_findings, block_rule, ai_reason = evaluate_hybrid_risk(db, policy, pre_call)
+        precomputed_hybrid = evaluate_hybrid_risk(db, policy, pre_call)
+        risk_score, risk_breakdown, ai_findings, block_rule, ai_reason = precomputed_hybrid
         if risk_score >= policy.ai_firewall.high_risk_threshold:
             audited = record_verdict_audit(
                 db, pre_call,
@@ -168,9 +177,9 @@ def run_nl_query(payload: QueryRequest, request: Request, db: Session = Depends(
     tool_name, args, summary = _ask_groq(prompt, db, policy.sandbox.groq_api_key, policy.sandbox.model)
     call = ToolCallInput(tool_name, args, "sandbox", prompt, "ai-assistant")
     if tool_name == "sql_query":
-        return _execute_sql_tool(db, policy, call, str(args.get("sql") or ""), summary)
+        return _execute_sql_tool(db, policy, call, str(args.get("sql") or ""), summary, precomputed_hybrid=precomputed_hybrid)
 
-    verdict = evaluate_request(db, policy, call)
+    verdict = evaluate_request(db, policy, call, precomputed_hybrid=precomputed_hybrid)
     return QueryResponse(
         tool_name=tool_name, arguments=args, assistant_message=summary or verdict.reason,
         decision=verdict.decision, rule_triggered=verdict.rule_triggered, generated_sql="",
@@ -196,6 +205,7 @@ def approve_and_execute(approval_id: int, request: Request, db: Session = Depend
             db, user_prompt=row.user_prompt, generated_sql=row.generated_sql, decision="APPROVED",
             rule_triggered="HITL_APPROVED", protocol=row.protocol, tool_name=row.tool_name,
             actor=row.actor, request_payload=row.request_payload,
+            risk_score=row.risk_score, detection_layer="hitl_review", risk_breakdown=row.risk_breakdown or "{}",
         )
 
     args = json.loads(row.request_payload or "{}") if row.request_payload else ({"sql": row.generated_sql} if row.generated_sql else {})

@@ -46,6 +46,9 @@ def _decide(
         tool_name=row.tool_name,
         actor=row.actor,
         request_payload=row.request_payload,
+        risk_score=row.risk_score,
+        detection_layer="hitl_review",
+        risk_breakdown=row.risk_breakdown or "{}",
     )
     db.refresh(row)
     return row

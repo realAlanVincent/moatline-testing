@@ -65,6 +65,7 @@ const LAYER_LABELS = {
   tool_policy: "Tool Policy",
   kill_switch: "Kill Switch",
   hitl_grant: "HITL Grant",
+  hitl_review: "HITL Review",
 };
 
 export function layerLabel(layer) {

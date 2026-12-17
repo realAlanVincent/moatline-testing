@@ -163,7 +163,11 @@ def evaluate_hybrid_risk(
     ml_tier = "disabled"
 
     if ai_cfg.ml_enabled and req.input_text and req.input_text.strip():
-        ml_res = scan_prompt_ml(req.input_text, use_transformer=ai_cfg.use_transformer)
+        ml_res = scan_prompt_ml(
+            req.input_text,
+            use_transformer=ai_cfg.use_transformer,
+            groq_api_key=policy.sandbox.groq_api_key,
+        )
         ml_tfidf = round(ml_res.tfidf_score, 4)
         ml_deberta = round(ml_res.deberta_score, 4) if ml_res.deberta_score is not None else None
         ml_combined = round(ml_res.combined_score, 4)
@@ -223,7 +227,14 @@ def evaluate_hybrid_risk(
     return risk_score, risk_breakdown, findings, block_rule, reason
 
 
-def evaluate_request(db: Session, policy: PolicyConfig, req: ToolCallInput, *, record_audit: bool = True) -> GuardVerdict:
+def evaluate_request(
+    db: Session,
+    policy: PolicyConfig,
+    req: ToolCallInput,
+    *,
+    record_audit: bool = True,
+    precomputed_hybrid: tuple[int, dict[str, Any], list[ScanFinding], str, str] | None = None,
+) -> GuardVerdict:
     """Run the 6-gate hybrid security firewall pipeline sequentially and log the result."""
     started = time.perf_counter()
 
@@ -266,7 +277,38 @@ def evaluate_request(db: Session, policy: PolicyConfig, req: ToolCallInput, *, r
     risk_score = 0
     risk_breakdown: dict[str, Any] = {}
     if policy.ai_firewall.enabled:
-        risk_score, risk_breakdown, ai_findings, block_rule, ai_reason = evaluate_hybrid_risk(db, policy, req)
+        if precomputed_hybrid is not None:
+            all_texts = _collect_non_sql_texts(policy, req)
+            new_texts = all_texts[1:] if (req.input_text and req.input_text.strip() and all_texts) else all_texts
+            if not new_texts:
+                risk_score, risk_breakdown, ai_findings, block_rule, ai_reason = precomputed_hybrid
+            else:
+                _, pre_breakdown, ai_findings, block_rule, ai_reason = precomputed_hybrid
+                risk_breakdown = dict(pre_breakdown)
+                ml_deberta = risk_breakdown.get("ml_deberta")
+                ml_tfidf = float(risk_breakdown.get("ml_tfidf") or 0.0)
+                ml_combined = float(risk_breakdown.get("ml_combined") or 0.0)
+                if ml_deberta is not None and ml_deberta < 0.05 and ml_tfidf < 0.70:
+                    ml_risk = min(ml_tfidf * 0.5, 0.30)
+                else:
+                    ml_risk = ml_combined
+                behavior_risk = float(risk_breakdown.get("behavior_risk") or 0.0)
+                pii_risk = float(risk_breakdown.get("pii_risk") or 0.0)
+                pii_entities = list(risk_breakdown.get("pii_entities") or [])
+                if policy.ai_firewall.pii_ner_enabled:
+                    pii_res = scan_pii("\n".join(new_texts))
+                    pii_risk = max(pii_risk, pii_res.risk_score)
+                    pii_entities = sorted(set(pii_entities) | {m.entity_type for m in pii_res.matches})
+                risk_breakdown["pii_risk"] = round(pii_risk, 4)
+                risk_breakdown["pii_entities"] = pii_entities
+                composite = 1.0 - (1.0 - ml_risk) * (1.0 - pii_risk) * (1.0 - 0.65 * behavior_risk)
+                risk_score = min(100, round(composite * 100))
+                if pii_risk >= ml_risk and pii_risk >= 0.65 * behavior_risk and pii_risk > 0:
+                    block_rule = "AI_PII_HIGH_RISK"
+                    ai_reason = f"High-risk PII detected by Presidio NER ({', '.join(pii_entities) or 'PII'})"
+                    ai_findings = [ScanFinding("presidio_ner", block_rule, "high", ai_reason, field="arguments")]
+        else:
+            risk_score, risk_breakdown, ai_findings, block_rule, ai_reason = evaluate_hybrid_risk(db, policy, req)
         if risk_score >= policy.ai_firewall.high_risk_threshold:
             return _finalize(
                 db, req,

@@ -205,9 +205,17 @@ def _parse_prompt_guard_score(raw: str) -> float:
     raise ValueError(f"Unparseable Prompt Guard response: {raw!r}")
 
 
-def _predict_groq_prompt_guard_prob(text: str) -> float:
+def _resolve_groq_key(groq_api_key: str | None = None) -> str | None:
+    """Resolve an active Groq API key from the policy override or environment."""
+    key = (groq_api_key if groq_api_key is not None else os.getenv("GROQ_API_KEY", "")).strip()
+    if not key or key == "demo-sandbox-no-llm-key":
+        return None
+    return key
+
+
+def _predict_groq_prompt_guard_prob(text: str, groq_api_key: str | None = None) -> float:
     """Score a gray-zone prompt using Groq's hosted meta-llama/llama-prompt-guard-2-86m."""
-    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    api_key = _resolve_groq_key(groq_api_key)
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not configured")
 
@@ -232,6 +240,7 @@ def scan_prompt_ml(
     low_threshold: float = 0.10,
     high_threshold: float = 0.75,
     use_transformer: bool = True,
+    groq_api_key: str | None = None,
 ) -> MlScanResult:
     """Score a prompt using TF-IDF fast-paths and an optional ONNX DeBERTa-v3 gray-zone cascade."""
     if not text or not text.strip():
@@ -294,9 +303,13 @@ def scan_prompt_ml(
         except Exception as exc:
             logger.warning("DeBERTa ONNX cascade unavailable, trying cloud/TF-IDF fallback: %s", exc)
 
-    if os.getenv("GROQ_API_KEY", "").strip():
+    if _resolve_groq_key(groq_api_key):
         try:
-            p_groq = _predict_groq_prompt_guard_prob(text)
+            p_groq = (
+                _predict_groq_prompt_guard_prob(text, groq_api_key=groq_api_key)
+                if groq_api_key is not None
+                else _predict_groq_prompt_guard_prob(text)
+            )
             combined = 1.0 - (1.0 - p_tfidf) * (1.0 - p_groq)
             return MlScanResult(
                 tfidf_score=p_tfidf,
