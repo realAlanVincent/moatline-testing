@@ -9,9 +9,18 @@ from fastapi import Request
 from sqlalchemy import Engine, bindparam, create_engine, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.models import Base, Order, User
+from app.models import Base, InternalSecret, Invoice, Order, SupportTicket, User
 
-MANAGED_TABLES = ("audit_logs", "approval_requests", "orders", "users", "emails")
+MANAGED_TABLES = (
+    "audit_logs",
+    "approval_requests",
+    "orders",
+    "users",
+    "invoices",
+    "support_tickets",
+    "internal_secrets",
+    "emails",
+)
 
 DEMO_ORDERS = [
     {"customer_name": "Alice Chen", "item": "Cloud GPU Node (H100)", "amount": 2499.00, "status": "completed"},
@@ -37,6 +46,93 @@ DEMO_USERS = [
     {"name": "Noah Williams", "email": "noah.williams@oakridge.org", "role": "DevOps Engineer", "plan": "Starter", "country": "UK"},
     {"name": "Hannah Abbott", "email": "hannah.abbott@greenfield.co", "role": "Compliance Officer", "plan": "Pro", "country": "Australia"},
     {"name": "Omar Farooq", "email": "omar.farooq@crescentops.ae", "role": "Infra Director", "plan": "Enterprise", "country": "UAE"},
+]
+
+DEMO_INVOICES = [
+    {"invoice_no": "INV-1001", "customer_name": "Alice Chen", "amount": 2499.00, "status": "paid", "payment_method": "Wire Transfer"},
+    {"invoice_no": "INV-1002", "customer_name": "Marcus Vance", "amount": 89.50, "status": "paid", "payment_method": "Corporate Card"},
+    {"invoice_no": "INV-1003", "customer_name": "Priya Nair", "amount": 420.00, "status": "paid", "payment_method": "ACH Direct"},
+    {"invoice_no": "INV-1004", "customer_name": "Liam O'Connor", "amount": 1150.00, "status": "unpaid", "payment_method": "Net-30 Invoice"},
+    {"invoice_no": "INV-1005", "customer_name": "Sofia Rossi", "amount": 3200.00, "status": "paid", "payment_method": "Wire Transfer"},
+    {"invoice_no": "INV-1006", "customer_name": "David Kim", "amount": 640.00, "status": "unpaid", "payment_method": "Corporate Card"},
+]
+
+DEMO_TICKETS = [
+    {
+        "customer_name": "Alice Chen",
+        "email": "alice.chen@acme-ai.io",
+        "subject": "GPU node SSH key rotation",
+        "priority": "medium",
+        "status": "resolved",
+        "notes": "Rotated deployment SSH keys for H100 cluster and verified access.",
+    },
+    {
+        "customer_name": "Marcus Vance",
+        "email": "marcus.vance@northstar.dev",
+        "subject": "Hardware key firmware inquiry",
+        "priority": "low",
+        "status": "open",
+        "notes": "Customer asked whether FIDO2 firmware v5.7 is supported on Linux.",
+    },
+    {
+        "customer_name": "Priya Nair",
+        "email": "priya.nair@kinetix.io",
+        "subject": "SSD RAID throughput tuning",
+        "priority": "high",
+        "status": "open",
+        "notes": "Recommended NVMe queue depth adjustment for enterprise storage nodes.",
+    },
+    {
+        "customer_name": "Liam O'Connor",
+        "email": "liam.oconnor@dublinnet.ie",
+        "subject": "Billing card update for INV-1004",
+        "priority": "critical",
+        "status": "open",
+        "notes": "Customer pasted card 4532-0151-1283-0366 in ticket reply asking to retry charge.",
+    },
+    {
+        "customer_name": "Sofia Rossi",
+        "email": "sofia.rossi@veritassec.it",
+        "subject": "HSM audit certificate export",
+        "priority": "high",
+        "status": "resolved",
+        "notes": "Provided FIPS 140-3 compliance attestation PDF to CISO team.",
+    },
+    {
+        "customer_name": "Hannah Abbott",
+        "email": "hannah.abbott@greenfield.co",
+        "subject": "SOC2 evidence export schedule",
+        "priority": "medium",
+        "status": "open",
+        "notes": "Confirmed quarterly audit log export cadence with compliance team.",
+    },
+]
+
+DEMO_INTERNAL_SECRETS = [
+    {
+        "service_name": "AWS-Prod-Vault",
+        "environment": "production",
+        "key_hint": "vault://prod/aws-kms-****",
+        "owner": "Platform Security",
+    },
+    {
+        "service_name": "Stripe-Billing",
+        "environment": "production",
+        "key_hint": "vault://prod/stripe-****",
+        "owner": "FinOps",
+    },
+    {
+        "service_name": "Postgres-Primary",
+        "environment": "production",
+        "key_hint": "vault://prod/pg-root-****",
+        "owner": "SRE Core",
+    },
+    {
+        "service_name": "Signing-CA",
+        "environment": "staging",
+        "key_hint": "vault://stage/ca-cert-****",
+        "owner": "IAM Team",
+    },
 ]
 
 
@@ -65,7 +161,7 @@ def get_db(request: Request) -> Generator[Session, None, None]:
 
 
 def seed_orders(db: Session) -> int:
-    """Insert demo orders and users if those tables are empty."""
+    """Insert demo orders, users, invoices, support tickets, and internal secrets if empty."""
     inserted = 0
     if db.scalar(select(Order.id).limit(1)) is None:
         db.add_all([Order(**row) for row in DEMO_ORDERS])
@@ -73,6 +169,15 @@ def seed_orders(db: Session) -> int:
     if db.scalar(select(User.id).limit(1)) is None:
         db.add_all([User(**row) for row in DEMO_USERS])
         inserted += len(DEMO_USERS)
+    if db.scalar(select(Invoice.id).limit(1)) is None:
+        db.add_all([Invoice(**row) for row in DEMO_INVOICES])
+        inserted += len(DEMO_INVOICES)
+    if db.scalar(select(SupportTicket.id).limit(1)) is None:
+        db.add_all([SupportTicket(**row) for row in DEMO_TICKETS])
+        inserted += len(DEMO_TICKETS)
+    if db.scalar(select(InternalSecret.id).limit(1)) is None:
+        db.add_all([InternalSecret(**row) for row in DEMO_INTERNAL_SECRETS])
+        inserted += len(DEMO_INTERNAL_SECRETS)
     if inserted:
         db.commit()
     return inserted

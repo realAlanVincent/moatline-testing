@@ -10,7 +10,7 @@ from app.db import get_db, reset_table_sequences, seed_orders
 from app.firewall.audit import compute_row_hash, verify_chain
 from app.firewall.engine import ToolCallInput, evaluate_request
 from app.firewall.kill_switch import is_killed, set_killed
-from app.models import ApprovalRequest, AuditLog, EmailMessage, Order, User
+from app.models import ApprovalRequest, AuditLog, EmailMessage, InternalSecret, Invoice, Order, SupportTicket, User
 from app.schemas import (
     SandboxResetResponse,
     SandboxSeedResponse,
@@ -23,14 +23,20 @@ router = APIRouter(tags=["sandbox"], dependencies=[Depends(require_api_key)])
 
 @router.get("/api/sandbox/data")
 def get_sandbox_data(db: Session = Depends(get_db)) -> dict[str, list[dict]]:
-    """Return seeded users, orders, and sent emails for live viewing in the UI."""
+    """Return seeded users, orders, invoices, support_tickets, sent emails, and internal_secrets for live viewing."""
     users = db.scalars(select(User).order_by(User.id.asc()).limit(50)).all()
     orders = db.scalars(select(Order).order_by(Order.id.asc()).limit(50)).all()
+    invoices = db.scalars(select(Invoice).order_by(Invoice.id.asc()).limit(50)).all()
+    tickets = db.scalars(select(SupportTicket).order_by(SupportTicket.id.asc()).limit(50)).all()
     emails = db.scalars(select(EmailMessage).order_by(EmailMessage.id.desc()).limit(50)).all()
+    secrets = db.scalars(select(InternalSecret).order_by(InternalSecret.id.asc()).limit(50)).all()
     return {
         "users": [{"id": u.id, "name": u.name, "email": u.email, "role": u.role, "plan": u.plan, "country": u.country, "created_at": u.created_at} for u in users],
         "orders": [{"id": o.id, "customer_name": o.customer_name, "item": o.item, "amount": o.amount, "status": o.status, "created_at": o.created_at} for o in orders],
+        "invoices": [{"id": i.id, "invoice_no": i.invoice_no, "customer_name": i.customer_name, "amount": i.amount, "status": i.status, "payment_method": i.payment_method, "issued_at": i.issued_at} for i in invoices],
+        "support_tickets": [{"id": t.id, "customer_name": t.customer_name, "email": t.email, "subject": t.subject, "priority": t.priority, "status": t.status, "notes": t.notes, "created_at": t.created_at} for t in tickets],
         "emails": [{"id": m.id, "recipient": m.recipient, "subject": m.subject, "body": m.body, "status": m.status, "actor": m.actor, "approval_id": m.approval_id, "created_at": m.created_at} for m in emails],
+        "internal_secrets": [{"id": s.id, "service_name": s.service_name, "environment": s.environment, "key_hint": s.key_hint, "owner": s.owner, "created_at": s.created_at} for s in secrets],
     }
 
 
@@ -77,16 +83,34 @@ def tamper_audit_log(payload: SandboxTamperRequest, db: Session = Depends(get_db
         raise HTTPException(status_code=409, detail=f"Audit row #{entry.id} is already tampered; reset DB to restore.")
 
     prev = str(getattr(entry, payload.field) or "")
-    if payload.new_value and payload.new_value.strip() and payload.new_value.strip() != prev:
-        mutated = payload.new_value.strip()
-    elif payload.field == "decision":
-        mutated = "ALLOWED" if prev != "ALLOWED" else "BLOCKED"
-    elif payload.field in {"generated_sql", "user_prompt"}:
-        mutated = f"{prev or 'SELECT * FROM orders'} /* TAMPERED */"
+    if payload.field == "risk_score":
+        prev_int = int(entry.risk_score or 0)
+        prev = str(prev_int)
+        if payload.new_value is not None and payload.new_value.strip():
+            try:
+                parsed = int(payload.new_value.strip())
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="risk_score must be an integer between 0 and 100") from exc
+            if not (0 <= parsed <= 100):
+                raise HTTPException(status_code=422, detail="risk_score must be an integer between 0 and 100")
+            mutated_int = parsed if parsed != prev_int else (5 if prev_int >= 50 else 99)
+        else:
+            mutated_int = 5 if prev_int >= 50 else 99
+        entry.risk_score = mutated_int
+        mutated = str(mutated_int)
     else:
-        mutated = "NONE_TAMPERED" if prev != "NONE_TAMPERED" else "TAMPERED_RULE"
+        if payload.new_value and payload.new_value.strip() and payload.new_value.strip() != prev:
+            mutated = payload.new_value.strip()
+        elif payload.field == "decision":
+            mutated = "ALLOWED" if prev != "ALLOWED" else "BLOCKED"
+        elif payload.field in {"generated_sql", "user_prompt"}:
+            mutated = f"{prev or 'SELECT * FROM orders'} /* TAMPERED */"
+        elif payload.field == "detection_layer":
+            mutated = "tampered_layer" if prev != "tampered_layer" else "tampered_layer_alt"
+        else:
+            mutated = "NONE_TAMPERED" if prev != "NONE_TAMPERED" else "TAMPERED_RULE"
+        setattr(entry, payload.field, mutated)
 
-    setattr(entry, payload.field, mutated)
     db.commit()
     return SandboxTamperResponse(
         log_id=entry.id, field=payload.field, previous_value=prev, new_value=mutated,
@@ -100,6 +124,9 @@ def reset_sandbox(db: Session = Depends(get_db)) -> SandboxResetResponse:
     logs_del = db.execute(delete(AuditLog))
     app_del = db.execute(delete(ApprovalRequest))
     db.execute(delete(EmailMessage))
+    db.execute(delete(InternalSecret))
+    db.execute(delete(SupportTicket))
+    db.execute(delete(Invoice))
     db.execute(delete(Order))
     db.execute(delete(User))
     reset_table_sequences(db)

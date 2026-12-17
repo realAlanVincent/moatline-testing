@@ -17,6 +17,10 @@ tools:
       sql_argument: sql
     send_email:
       action: require_approval
+    issue_refund:
+      action: require_approval
+    delete_user:
+      action: deny
 
 sql_firewall:
   enabled: true
@@ -30,10 +34,13 @@ sql_firewall:
     - orders
     - users
     - emails
+    - invoices
+    - support_tickets
   blocked_tables:
     - audit_logs
     - approval_requests
     - system_state
+    - internal_secrets
     - pg_tables
     - pg_shadow
     - pg_roles

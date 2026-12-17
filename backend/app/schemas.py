@@ -162,10 +162,11 @@ class ExecuteApprovalResponse(BaseModel):
     audit_id: int | None = None
     affected_rows: int = 0
     sent_email: dict[str, Any] | None = None
+    refunded_invoice: dict[str, Any] | None = None
     message: str
 
 
-TamperField = Literal["decision", "generated_sql", "user_prompt", "rule_triggered"]
+TamperField = Literal["decision", "generated_sql", "user_prompt", "rule_triggered", "risk_score", "detection_layer"]
 
 
 class SandboxTamperRequest(BaseModel):

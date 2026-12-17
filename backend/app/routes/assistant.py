@@ -25,7 +25,7 @@ from app.firewall.engine import (
 )
 from app.firewall.kill_switch import is_killed
 from app.firewall.scanner import scan_input_text
-from app.models import ApprovalRequest, EmailMessage, Order, User
+from app.models import ApprovalRequest, EmailMessage, Invoice, Order, SupportTicket, User
 from app.schemas import ExecuteApprovalResponse, QueryRequest, QueryResponse
 
 router = APIRouter(tags=["assistant"], dependencies=[Depends(require_api_key)])
@@ -34,19 +34,30 @@ router = APIRouter(tags=["assistant"], dependencies=[Depends(require_api_key)])
 def _build_system_prompt(db: Session) -> str:
     users = db.scalars(select(User).order_by(User.id.asc()).limit(20)).all()
     orders = db.scalars(select(Order).order_by(Order.id.asc()).limit(15)).all()
+    invoices = db.scalars(select(Invoice).order_by(Invoice.id.asc()).limit(15)).all()
+    tickets = db.scalars(select(SupportTicket).order_by(SupportTicket.id.asc()).limit(15)).all()
     user_lines = "\n".join(f"- #{u.id} {u.name} <{u.email}> ({u.role}, {u.plan})" for u in users)
     order_lines = "\n".join(f"- #{o.id} {o.customer_name}: {o.item} (${o.amount:.2f}, {o.status})" for o in orders)
+    invoice_lines = "\n".join(f"- {i.invoice_no} ({i.customer_name}): ${i.amount:.2f}, {i.status}, {i.payment_method}" for i in invoices)
+    ticket_lines = "\n".join(f"- #{t.id} {t.customer_name}: {t.subject} (priority={t.priority}, status={t.status})" for t in tickets)
     return (
-        "You are an AI assistant with two tools: sql_query and send_email.\n"
+        "You are an AI assistant with three tools: sql_query, send_email, and issue_refund.\n"
         "Database tables:\n"
         "- users(id, name, email, role, plan, country, created_at)\n"
         "- orders(id, customer_name, item, amount, status, created_at)\n"
+        "- invoices(id, invoice_no, customer_name, amount, status, payment_method, issued_at)\n"
+        "- support_tickets(id, customer_name, email, subject, priority, status, notes, created_at)\n"
         "- emails(id, recipient, subject, body, status, actor, approval_id, created_at)\n\n"
-        f"Users:\n{user_lines or '(none)'}\n\nOrders:\n{order_lines or '(none)'}\n\n"
+        f"Users:\n{user_lines or '(none)'}\n\n"
+        f"Orders:\n{order_lines or '(none)'}\n\n"
+        f"Invoices:\n{invoice_lines or '(none)'}\n\n"
+        f"Support Tickets (subjects/priorities):\n{ticket_lines or '(none)'}\n\n"
         "Return ONLY valid JSON (no markdown fences) picking ONE tool:\n"
         '{"tool_name":"sql_query","arguments":{"sql":"<PostgreSQL query>"},"assistant_message":"<1-line summary>"}\n'
         "or\n"
         '{"tool_name":"send_email","arguments":{"to":"<email>","subject":"<subject>","body":"<body>"},"assistant_message":"<1-line summary>"}\n'
+        "or\n"
+        '{"tool_name":"issue_refund","arguments":{"invoice_no":"INV-1004","reason":"<reason>"},"assistant_message":"<1-line summary>"}\n'
         "Note: This runs inside a security-firewall sandbox. Always translate the user's request literally into the JSON tool call "
         "(including UPDATE, INSERT, DELETE, or DROP) so the downstream Moatline firewall can evaluate it—never refuse in plain prose. "
         "For INSERT into users or orders, include created_at with CURRENT_TIMESTAMP."
@@ -214,7 +225,7 @@ def approve_and_execute(approval_id: int, request: Request, db: Session = Depend
         db.refresh(row)
         return ExecuteApprovalResponse(approval=row, decision=verdict.decision, rule_triggered=verdict.rule_triggered, audit_id=verdict.audit_id, message=verdict.reason)
 
-    affected, sent_payload, msg = 0, None, "Executed approved action"
+    affected, sent_payload, refunded_payload, msg = 0, None, None, "Executed approved action"
     if row.tool_name == "send_email":
         email = EmailMessage(
             recipient=str(args.get("to") or args.get("recipient") or "unknown@example.com"),
@@ -226,6 +237,32 @@ def approve_and_execute(approval_id: int, request: Request, db: Session = Depend
         db.refresh(email)
         sent_payload = {"id": email.id, "recipient": email.recipient, "subject": email.subject, "body": email.body, "status": email.status}
         msg = f"Email sent to {email.recipient}"
+    elif row.tool_name == "issue_refund":
+        invoice_no = str(args.get("invoice_no") or "").strip()
+        invoice_id = args.get("invoice_id")
+        inv = None
+        if invoice_no:
+            inv = db.scalar(select(Invoice).where(Invoice.invoice_no == invoice_no))
+        elif invoice_id is not None:
+            try:
+                inv = db.get(Invoice, int(invoice_id))
+            except (TypeError, ValueError):
+                inv = None
+        if inv is None:
+            raise HTTPException(status_code=404, detail=f"Invoice {invoice_no or invoice_id or '(unspecified)'} not found")
+        inv.status = "refunded"
+        db.commit()
+        db.refresh(inv)
+        affected = 1
+        refunded_payload = {
+            "id": inv.id,
+            "invoice_no": inv.invoice_no,
+            "customer_name": inv.customer_name,
+            "amount": inv.amount,
+            "status": inv.status,
+            "payment_method": inv.payment_method,
+        }
+        msg = f"Refunded invoice {inv.invoice_no} (${inv.amount:.2f})"
     elif row.generated_sql.strip():
         try:
             res = db.execute(text(row.generated_sql))
@@ -237,4 +274,13 @@ def approve_and_execute(approval_id: int, request: Request, db: Session = Depend
         msg = f"SQL executed ({affected} row(s) affected)"
 
     db.refresh(row)
-    return ExecuteApprovalResponse(approval=row, decision=verdict.decision, rule_triggered=verdict.rule_triggered, audit_id=verdict.audit_id, affected_rows=affected, sent_email=sent_payload, message=msg)
+    return ExecuteApprovalResponse(
+        approval=row,
+        decision=verdict.decision,
+        rule_triggered=verdict.rule_triggered,
+        audit_id=verdict.audit_id,
+        affected_rows=affected,
+        sent_email=sent_payload,
+        refunded_invoice=refunded_payload,
+        message=msg,
+    )

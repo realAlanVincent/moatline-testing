@@ -1,4 +1,4 @@
-"""Defines the 6 SQLAlchemy ORM tables: SystemState, Order, User, EmailMessage, AuditLog, and ApprovalRequest.
+"""Defines the SQLAlchemy ORM tables: SystemState, Order, User, Invoice, SupportTicket, InternalSecret, EmailMessage, AuditLog, and ApprovalRequest.
 Imported by db.py, firewall modules, and API route handlers."""
 
 from datetime import datetime, timezone
@@ -54,6 +54,54 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(80), nullable=False)
     plan: Mapped[str] = mapped_column(String(40), nullable=False)
     country: Mapped[str] = mapped_column(String(60), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class Invoice(Base):
+    """Demo billing invoices table queried in Sandbox mode and mutated by issue_refund."""
+
+    __tablename__ = "invoices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    invoice_no: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
+    customer_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+    payment_method: Mapped[str] = mapped_column(String(60), nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class SupportTicket(Base):
+    """Demo customer support tickets table; includes a realistic DLP test card in notes."""
+
+    __tablename__ = "support_tickets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    customer_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(160), nullable=False)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    priority: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class InternalSecret(Base):
+    """Blocked internal vault metadata table used to demonstrate SQL AST table blocking."""
+
+    __tablename__ = "internal_secrets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    service_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    environment: Mapped[str] = mapped_column(String(40), nullable=False)
+    key_hint: Mapped[str] = mapped_column(String(80), nullable=False)
+    owner: Mapped[str] = mapped_column(String(120), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
