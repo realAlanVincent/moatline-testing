@@ -13,7 +13,7 @@ from app.firewall.anomaly import evaluate_actor_anomaly
 from app.firewall.approvals import consume_approved_request, create_pending_approval, extract_sql
 from app.firewall.audit import append_audit_log
 from app.firewall.kill_switch import is_killed
-from app.firewall.ml_scanner import scan_prompt_ml
+from app.firewall.ml_scanner import get_active_onnx_model_id, scan_prompt_ml
 from app.firewall.normalizer import NormalizationResult, normalize_for_security
 from app.firewall.pii_scanner import scan_pii
 from app.firewall.scanner import ScanFinding, scan_input_text, scan_output_text
@@ -236,7 +236,7 @@ def evaluate_hybrid_risk(
         "ml_deberta": ml_deberta,
         "ml_combined": ml_combined,
         "ml_tier": ml_tier,
-        "ml_model": ml_scanner.get_active_onnx_model_id(),
+        "ml_model": get_active_onnx_model_id(),
         "pii_risk": round(pii_risk, 4),
         "pii_entities": pii_entities,
         "behavior_risk": round(behavior_risk, 4),
