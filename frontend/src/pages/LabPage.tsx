@@ -59,10 +59,8 @@ export default function LabPage({
 
       <AiAssistant onComplete={onRefresh} onNotify={onNotify} onViewDatabase={() => onNavigate("database")} />
       <AttackTester onComplete={onRefresh} onGoToApprovals={() => onNavigate("approvals")} onNotify={onNotify} />
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: "16px", alignItems: "start" }}>
-        <AnomalySimulator onAction={onRefresh} onNotify={onNotify} />
-        <OutputDlpTester onAction={onRefresh} onNotify={onNotify} />
-      </div>
+      <AnomalySimulator onAction={onRefresh} onNotify={onNotify} />
+      <OutputDlpTester onAction={onRefresh} onNotify={onNotify} />
       <TamperTester
         recentLogs={recentLogs}
         chainResult={chainResult}
