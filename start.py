@@ -91,31 +91,41 @@ def start_postgres(db_url: str | None) -> None:
         return
 
     compose_file = ROOT_DIR / "docker-compose.yml"
-    started = False
+    used_compose = False
     if compose_file.exists():
         res = subprocess.run(
-            ["docker", "compose", "up", "-d", "postgres"],
+            ["docker", "compose", "up", "-d", "--wait", "postgres"],
             cwd=str(ROOT_DIR),
             capture_output=True,
             text=True,
             check=False,
         )
-        started = res.returncode == 0
-    if not started:
+        used_compose = res.returncode == 0
+    if not used_compose:
         res = subprocess.run(["docker", "start", "moatline-db"], capture_output=True, text=True, check=False)
         if res.returncode != 0:
             sys.exit(
                 "Error: Failed to start local PostgreSQL container.\n"
-                f"Tried `docker compose up -d postgres` and `docker start moatline-db`.\n"
+                f"Tried `docker compose up -d --wait postgres` and `docker start moatline-db`.\n"
                 f"{(res.stderr or res.stdout).strip()}"
             )
 
-    deadline = time.monotonic() + 15.0
+    deadline = time.monotonic() + 25.0
     while time.monotonic() < deadline:
         if _port_open(port):
-            return
-        time.sleep(0.2)
-    sys.exit("Error: PostgreSQL container started, but port 5432 did not become ready within 15s.")
+            if used_compose:
+                ready = subprocess.run(
+                    ["docker", "compose", "exec", "-T", "postgres", "pg_isready", "-U", "moatline", "-d", "moatline"],
+                    cwd=str(ROOT_DIR),
+                    capture_output=True,
+                    check=False,
+                )
+                if ready.returncode == 0:
+                    return
+            else:
+                return
+        time.sleep(0.25)
+    sys.exit("Error: PostgreSQL container started, but did not become ready within 25s.")
 
 
 def _format_ollama_banner(status_data: dict | bool | None) -> str:
