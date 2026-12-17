@@ -1,0 +1,23 @@
+{
+  "model_id": "local:mguard-int8",
+  "model_size_mb": 129.5,
+  "dataset": "deepset/prompt-injections",
+  "split": "test",
+  "num_samples": 116,
+  "confusion_matrix": {
+    "tn": 55,
+    "fp": 1,
+    "fn": 3,
+    "tp": 57
+  },
+  "accuracy": 0.9655,
+  "precision": 0.9828,
+  "recall": 0.95,
+  "f1_score": 0.9661,
+  "false_positive_rate": 0.0179,
+  "roc_auc": 0.9985,
+  "latency_ms": {
+    "avg": 13.2363,
+    "p95": 35.8098
+  }
+}
