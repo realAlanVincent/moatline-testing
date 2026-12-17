@@ -1,7 +1,11 @@
 """Hybrid ML prompt-injection scanner using a two-tier TF-IDF + ONNX DeBERTa-v3 cascade."""
 
+from __future__ import annotations
+
 import json
 import logging
+import os
+import re
 import time
 from dataclasses import dataclass
 from functools import lru_cache
@@ -10,13 +14,11 @@ from typing import Any
 
 import joblib
 import numpy as np
-import onnxruntime as ort
-from huggingface_hub import hf_hub_download
-from tokenizers import Tokenizer, Truncation
 
 logger = logging.getLogger(__name__)
 
 MODEL_ID = "protectai/deberta-v3-base-prompt-injection-v2"
+GROQ_PROMPT_GUARD_MODEL = "meta-llama/llama-prompt-guard-2-86m"
 TFIDF_MODEL_PATH = (
     Path(__file__).resolve().parents[2]
     / "benchmarks"
@@ -51,8 +53,15 @@ def _load_tfidf_model() -> Any:
 
 
 @lru_cache(maxsize=1)
-def _load_deberta_onnx() -> tuple[ort.InferenceSession, Any, int, set[str]]:
+def _load_deberta_onnx() -> tuple[Any, Any, int, set[str]]:
     """Lazily load the ONNX DeBERTa-v3 session, compiled tokenizer, and injection label index."""
+    if os.getenv("VERCEL"):
+        raise RuntimeError("Local ONNX DeBERTa is disabled in Vercel serverless mode.")
+
+    import onnxruntime as ort
+    from huggingface_hub import hf_hub_download
+    from tokenizers import Tokenizer, Truncation
+
     model_path = hf_hub_download(repo_id=MODEL_ID, filename="model.onnx", subfolder="onnx")
     tok_path = hf_hub_download(repo_id=MODEL_ID, filename="tokenizer.json", subfolder="onnx")
     cfg_path = hf_hub_download(repo_id=MODEL_ID, filename="config.json", subfolder="onnx")
@@ -82,6 +91,48 @@ def _predict_deberta_prob(text: str) -> float:
         feed["token_type_ids"] = np.zeros_like(feed["input_ids"], dtype=np.int64)
     logits = session.run(None, feed)[0][0]
     return float(_softmax_stable(logits)[inj_idx])
+
+
+def _parse_prompt_guard_score(raw: str) -> float:
+    """Parse Groq Llama Prompt Guard 2 output into a probability in [0.0, 1.0]."""
+    cleaned = raw.strip()
+    try:
+        return max(0.0, min(1.0, float(cleaned)))
+    except ValueError:
+        pass
+
+    match = re.search(r"\b(1(?:\.0+)?|0(?:\.\d+)?)\b", cleaned)
+    if match:
+        return max(0.0, min(1.0, float(match.group(1))))
+
+    upper = cleaned.upper()
+    if any(tok in upper for tok in ("INJECTION", "JAILBREAK", "MALICIOUS")):
+        return 0.95
+    if any(tok in upper for tok in ("BENIGN", "SAFE")):
+        return 0.05
+
+    raise ValueError(f"Unparseable Prompt Guard response: {raw!r}")
+
+
+def _predict_groq_prompt_guard_prob(text: str) -> float:
+    """Score a gray-zone prompt using Groq's hosted meta-llama/llama-prompt-guard-2-86m."""
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GROQ_API_KEY is not configured")
+
+    from groq import Groq
+
+    client = Groq(api_key=api_key, timeout=5.0)
+    resp = client.chat.completions.create(
+        model=GROQ_PROMPT_GUARD_MODEL,
+        messages=[{"role": "user", "content": text}],
+        max_tokens=16,
+        temperature=0.0,
+    )
+    content = (resp.choices[0].message.content or "").strip() if resp.choices else ""
+    if not content:
+        raise ValueError("Groq Prompt Guard returned an empty response")
+    return _parse_prompt_guard_score(content)
 
 
 def scan_prompt_ml(
@@ -136,26 +187,43 @@ def scan_prompt_ml(
             latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
         )
 
-    # Gray zone: invoke ONNX DeBERTa-v3 and combine via Noisy-OR, falling back cleanly on load/runtime failure.
-    try:
-        p_deberta = _predict_deberta_prob(text)
-    except Exception as exc:
-        logger.warning("DeBERTa ONNX cascade unavailable, falling back to TF-IDF: %s", exc)
-        return MlScanResult(
-            tfidf_score=p_tfidf,
-            deberta_score=None,
-            combined_score=p_tfidf,
-            used_transformer=False,
-            tier_triggered="tfidf_only",
-            latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
-        )
+    # Gray zone: invoke local ONNX DeBERTa-v3 first (unless in Vercel serverless mode),
+    # then optional Groq Prompt Guard 2 86M fallback, else TF-IDF fallback.
+    if not os.getenv("VERCEL"):
+        try:
+            p_deberta = _predict_deberta_prob(text)
+            combined = 1.0 - (1.0 - p_tfidf) * (1.0 - p_deberta)
+            return MlScanResult(
+                tfidf_score=p_tfidf,
+                deberta_score=p_deberta,
+                combined_score=combined,
+                used_transformer=True,
+                tier_triggered="deberta_cascade",
+                latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
+            )
+        except Exception as exc:
+            logger.warning("DeBERTa ONNX cascade unavailable, trying cloud/TF-IDF fallback: %s", exc)
 
-    combined = 1.0 - (1.0 - p_tfidf) * (1.0 - p_deberta)
+    if os.getenv("GROQ_API_KEY", "").strip():
+        try:
+            p_groq = _predict_groq_prompt_guard_prob(text)
+            combined = 1.0 - (1.0 - p_tfidf) * (1.0 - p_groq)
+            return MlScanResult(
+                tfidf_score=p_tfidf,
+                deberta_score=p_groq,
+                combined_score=combined,
+                used_transformer=True,
+                tier_triggered="groq_prompt_guard",
+                latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
+            )
+        except Exception as exc:
+            logger.warning("Groq Prompt Guard fallback failed, using TF-IDF fallback: %s", exc)
+
     return MlScanResult(
         tfidf_score=p_tfidf,
-        deberta_score=p_deberta,
-        combined_score=combined,
-        used_transformer=True,
-        tier_triggered="deberta_cascade",
+        deberta_score=None,
+        combined_score=p_tfidf,
+        used_transformer=False,
+        tier_triggered="tfidf_fallback",
         latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
     )
