@@ -1,22 +1,39 @@
 /*
  * Rogue database tamper demo displaying recent audit rows in a table with a one-click Tamper button per row.
- * Rendered inside LabPage.jsx to demonstrate SHA-256 audit chain tamper detection.
+ * Rendered inside LabPage.tsx to demonstrate SHA-256 audit chain tamper detection.
  */
 
 import { ShieldAlert } from "lucide-react";
 import { useState } from "react";
-import { tamperAuditRow } from "../api";
+import { type ApiError, tamperAuditRow } from "../api";
+import type { AuditLogEntry, AuditVerifyResult, NotifyFn, TamperResult } from "../types";
 import { shortHash, statusTone } from "../utils";
 import { Badge } from "./Badge";
 
-export default function TamperTester({ recentLogs, chainResult, onComplete, onViewAudit, onNotify }) {
-  const [busyId, setBusyId] = useState(null);
-  const [diff, setDiff] = useState(null);
+interface TamperTesterProps {
+  recentLogs: AuditLogEntry[];
+  chainResult: AuditVerifyResult | null;
+  onComplete: () => Promise<void> | void;
+  onViewAudit: () => void;
+  onNotify: NotifyFn;
+}
+
+export default function TamperTester({
+  recentLogs,
+  chainResult,
+  onComplete,
+  onViewAudit,
+  onNotify,
+}: TamperTesterProps) {
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [diff, setDiff] = useState<TamperResult | null>(null);
 
   const isBroken = Boolean(chainResult && !chainResult.valid);
-  const tamperedSet = new Set(isBroken ? (chainResult?.tampered_ids ?? (chainResult?.broken_id ? [chainResult.broken_id] : [])) : []);
+  const tamperedSet = new Set<number>(
+    isBroken ? (chainResult?.tampered_ids ?? (chainResult?.broken_id ? [chainResult.broken_id] : [])) : []
+  );
 
-  async function handleTamper(logId) {
+  async function handleTamper(logId: number) {
     setBusyId(logId);
     try {
       const res = await tamperAuditRow({ log_id: logId, field: "decision" });
@@ -24,7 +41,8 @@ export default function TamperTester({ recentLogs, chainResult, onComplete, onVi
       await onComplete();
       onNotify(`Tampered audit row #${res.log_id} — Verify Chain now catches it!`, "crimson");
     } catch (err) {
-      onNotify(err.message || "Tamper demo failed", "crimson");
+      const apiErr = err as ApiError;
+      onNotify(apiErr.message || "Tamper demo failed", "crimson");
     } finally {
       setBusyId(null);
     }
@@ -100,7 +118,10 @@ export default function TamperTester({ recentLogs, chainResult, onComplete, onVi
       {diff && isBroken && (
         <div key={diff.log_id} className="banner banner-crimson impact-blocked" style={{ display: "grid", gap: "8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-            <strong>Mutated Row #{diff.log_id} ({diff.field}) · Stored Hash Unchanged: <code className="mono">{shortHash(diff.stored_hash)}</code></strong>
+            <strong>
+              Mutated Row #{diff.log_id} ({diff.field}) · Stored Hash Unchanged:{" "}
+              <code className="mono">{shortHash(diff.stored_hash)}</code>
+            </strong>
             <button type="button" className="btn btn-sm" onClick={onViewAudit}>
               Inspect in Audit Log
             </button>

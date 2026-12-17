@@ -1,27 +1,54 @@
 /*
- * 5-tab navigation sidebar: Overview, Approvals, Audit Log, Database, and Demo Lab.
- * Rendered by App.jsx.
+ * Navigation sidebar: Overview, Approvals, Audit Log, Database, Demo Lab, and AI Benchmarks.
+ * Rendered by App.tsx.
  */
 
-import { Activity, BarChart3, Database, FileCheck2, FlaskConical, RefreshCw, ScrollText } from "lucide-react";
+import {
+  Activity,
+  BarChart3,
+  Database,
+  FileCheck2,
+  FlaskConical,
+  type LucideIcon,
+  RefreshCw,
+  ScrollText,
+} from "lucide-react";
+import type { StatsData, TabId } from "../types";
 import { MoatlineLogo } from "./Badge";
 
-export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refreshing }) {
-  const consoleTabs = [
+interface SidebarProps {
+  activeTab: TabId;
+  onSelectTab: (tab: TabId) => void;
+  stats: StatsData | null;
+  onRefresh: () => void;
+  refreshing: boolean;
+}
+
+interface NavTab {
+  id: TabId;
+  label: string;
+  icon: LucideIcon;
+  tone: string;
+  count: number | null;
+  amber: boolean;
+}
+
+export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refreshing }: SidebarProps) {
+  const consoleTabs: NavTab[] = [
     { id: "overview", label: "Overview", icon: Activity, tone: "nav-sky", count: null, amber: false },
     {
       id: "approvals",
       label: "Approvals",
       icon: FileCheck2,
       tone: "nav-amber",
-      count: stats?.pending_approvals > 0 ? stats.pending_approvals : null,
+      count: stats && stats.pending_approvals > 0 ? stats.pending_approvals : null,
       amber: true,
     },
     { id: "audit", label: "Audit Log", icon: ScrollText, tone: "nav-emerald", count: stats?.total_logs ?? 0, amber: false },
     { id: "database", label: "Database", icon: Database, tone: "nav-violet", count: null, amber: false },
   ];
 
-  function renderBtn(tab) {
+  function renderBtn(tab: NavTab) {
     const Icon = tab.icon;
     const active = activeTab === tab.id;
     return (

@@ -1,19 +1,27 @@
 /*
- * Reusable semantic Badge pill, CopyButton, and Moatline shield SVG logo.
- * Imported by TopBar, Sidebar, LogModal, and all 4 page views.
+ * Reusable semantic Badge pill, CopyButton, RiskMeter, CountUp, and Moatline shield SVG logo.
+ * Imported by TopBar, Sidebar, LogModal, and page views.
  */
 
 import { Check, Copy } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
+import type { BadgeTone, RiskBreakdown } from "../types";
 import { parseBreakdown, riskTone } from "../utils";
 
-export function MoatlineLogo({ size = 28 }) {
+interface MoatlineLogoProps {
+  size?: number;
+}
+
+export function MoatlineLogo({ size = 28 }: MoatlineLogoProps) {
   return (
     <svg className="logo-glow" width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
       <rect width="32" height="32" rx="8" fill="#f0f9ff" stroke="#bae6fd" strokeWidth="1" />
       <path
         d="M16 4.5L6.5 8.2v6.9c0 6.1 4.1 11.4 9.5 12.9 5.4-1.5 9.5-6.8 9.5-12.9V8.2L16 4.5z"
-        fill="#ffffff" stroke="#0284c7" strokeWidth="1.75" strokeLinejoin="round"
+        fill="#ffffff"
+        stroke="#0284c7"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
       />
       <path d="M11.5 19.5v-5.8a4.5 4.5 0 0 1 9 0v5.8" stroke="#059669" strokeWidth="1.9" strokeLinecap="round" />
       <path d="M9.75 19.5h12.5" stroke="#0f172a" strokeWidth="1.75" strokeLinecap="round" />
@@ -22,7 +30,13 @@ export function MoatlineLogo({ size = 28 }) {
   );
 }
 
-export function Badge({ tone = "slate", pulse = false, children }) {
+interface BadgeProps {
+  tone?: BadgeTone;
+  pulse?: boolean;
+  children: ReactNode;
+}
+
+export function Badge({ tone = "slate", pulse = false, children }: BadgeProps) {
   return (
     <span className={`badge badge-${tone}`}>
       {pulse && <span className="pulse-dot" />}
@@ -31,14 +45,19 @@ export function Badge({ tone = "slate", pulse = false, children }) {
   );
 }
 
-export function CountUp({ value = 0, duration = 520 }) {
+interface CountUpProps {
+  value?: number;
+  duration?: number;
+}
+
+export function CountUp({ value = 0, duration = 520 }: CountUpProps) {
   const target = Number(value) || 0;
   const [display, setDisplay] = useState(0);
 
   useEffect(() => {
     let raf = 0;
     const start = performance.now();
-    const tick = (now) => {
+    const tick = (now: number) => {
       const progress = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
       setDisplay(Math.round(target * eased));
@@ -51,10 +70,15 @@ export function CountUp({ value = 0, duration = 520 }) {
   return <>{display}</>;
 }
 
-export function CopyButton({ text, label = "Copy" }) {
+interface CopyButtonProps {
+  text?: string | null;
+  label?: string;
+}
+
+export function CopyButton({ text, label = "Copy" }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
 
-  async function onCopy(e) {
+  async function onCopy(e: MouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
     try {
       await navigator.clipboard.writeText(String(text || ""));
@@ -73,12 +97,18 @@ export function CopyButton({ text, label = "Copy" }) {
   );
 }
 
-export function RiskMeter({ score = 0, breakdown = null, compact = false }) {
+interface RiskMeterProps {
+  score?: number;
+  breakdown?: RiskBreakdown | string | null;
+  compact?: boolean;
+}
+
+export function RiskMeter({ score = 0, breakdown = null, compact = false }: RiskMeterProps) {
   const clamped = Math.max(0, Math.min(100, Math.round(Number(score ?? 0))));
   const tone = riskTone(clamped);
   const bd = parseBreakdown(breakdown);
   const hasBreakdown = Object.keys(bd).length > 0;
-  const pct = (val) => `${Math.round(Math.max(0, Math.min(1, Number(val ?? 0))) * 100)}%`;
+  const pct = (val: unknown) => `${Math.round(Math.max(0, Math.min(1, Number(val ?? 0))) * 100)}%`;
   const hasDeberta = bd.ml_deberta !== null && bd.ml_deberta !== undefined;
   const piiEntities = Array.isArray(bd.pii_entities) ? bd.pii_entities : [];
   const recentBlocks = Number(bd.recent_blocks ?? 0);

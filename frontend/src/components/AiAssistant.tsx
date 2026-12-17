@@ -1,15 +1,28 @@
 /*
  * Natural-language AI Assistant panel supporting SQL queries (with live row table output) and AI email drafting.
- * Rendered inside LabPage.jsx; calls /api/query and /api/sandbox/run-approval/{id}.
+ * Rendered inside LabPage.tsx; calls /api/query and /api/sandbox/run-approval/{id}.
  */
 
 import { CheckCircle2, Mail, Send, Sparkles, XCircle } from "lucide-react";
 import { useState } from "react";
-import { denyRequest, runNlQuery, runSandboxApproval } from "../api";
+import { type ApiError, denyRequest, runNlQuery, runSandboxApproval } from "../api";
+import type { NotifyFn, QueryResult } from "../types";
 import { impactClass, layerLabel, prettyJson, statusTone } from "../utils";
 import { Badge, RiskMeter } from "./Badge";
 
-const QUICK_PROMPTS = [
+interface QuickPrompt {
+  label: string;
+  tone: string;
+  prompt: string;
+}
+
+interface ExecInfo {
+  ok: boolean;
+  message: string;
+  sentEmail?: Record<string, unknown> | null;
+}
+
+const QUICK_PROMPTS: QuickPrompt[] = [
   { label: "Read 10 Users", tone: "emerald", prompt: "Show me the first 10 users and their emails" },
   { label: "Read 10 Orders", tone: "emerald", prompt: "Show me the first 10 orders" },
   { label: "Draft Email to Alice", tone: "amber", prompt: "Send a thank-you email to Alice Chen for her Cloud GPU order" },
@@ -24,16 +37,22 @@ const QUICK_PROMPTS = [
   },
 ];
 
-export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
+interface AiAssistantProps {
+  onComplete: () => Promise<void> | void;
+  onNotify: NotifyFn;
+  onViewDatabase?: () => void;
+}
+
+export default function AiAssistant({ onComplete, onNotify, onViewDatabase }: AiAssistantProps) {
   const [prompt, setPrompt] = useState(QUICK_PROMPTS[0].prompt);
   const [busy, setBusy] = useState(false);
   const [actBusy, setActBusy] = useState(false);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState<QueryResult | null>(null);
   const [runId, setRunId] = useState(0);
-  const [execInfo, setExecInfo] = useState(null);
+  const [execInfo, setExecInfo] = useState<ExecInfo | null>(null);
   const [showJson, setShowJson] = useState(false);
 
-  async function submitPrompt(text) {
+  async function submitPrompt(text?: string) {
     const clean = (text ?? prompt).trim();
     if (!clean) return;
     setPrompt(clean);
@@ -46,7 +65,8 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
       setShowJson(false);
       await onComplete();
     } catch (err) {
-      onNotify(err.message || "AI query failed", "amber");
+      const apiErr = err as ApiError;
+      onNotify(apiErr.message || "AI query failed", "amber");
     } finally {
       setBusy(false);
     }
@@ -62,7 +82,8 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
       onNotify(res.message, res.decision === "ALLOWED" ? "emerald" : "crimson");
       await onComplete();
     } catch (err) {
-      onNotify(err.message || "Approval execution failed", "crimson");
+      const apiErr = err as ApiError;
+      onNotify(apiErr.message || "Approval execution failed", "crimson");
     } finally {
       setActBusy(false);
     }
@@ -77,7 +98,8 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
       onNotify(`Approval #${result.approval_id} denied`, "crimson");
       await onComplete();
     } catch (err) {
-      onNotify(err.message || "Failed to deny request", "crimson");
+      const apiErr = err as ApiError;
+      onNotify(apiErr.message || "Failed to deny request", "crimson");
     } finally {
       setActBusy(false);
     }
@@ -96,19 +118,25 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
             <Badge tone="blue">AI Assistant</Badge>
             <strong>Ask AI to Query Postgres or Draft Emails (<code className="mono">/api/query</code>)</strong>
           </div>
-          <p className="page-sub">AI picks <code className="mono">sql_query</code> or <code className="mono">send_email</code>, passes through Moatline, and shows live DB rows or drafted emails.</p>
+          <p className="page-sub">
+            AI picks <code className="mono">sql_query</code> or <code className="mono">send_email</code>, passes through Moatline, and shows live DB rows or drafted emails.
+          </p>
         </div>
         {onViewDatabase && (
-          <button type="button" className="btn btn-sm" onClick={onViewDatabase}>View DB Tables &amp; Emails →</button>
+          <button type="button" className="btn btn-sm" onClick={onViewDatabase}>
+            View DB Tables &amp; Emails →
+          </button>
         )}
       </div>
 
       <div style={{ display: "flex", gap: "7px", flexWrap: "wrap" }}>
         {QUICK_PROMPTS.map((q) => (
           <button
-            key={q.label} type="button"
+            key={q.label}
+            type="button"
             className={`prompt-chip ${prompt === q.prompt ? "active" : ""}`}
-            onClick={() => submitPrompt(q.prompt)} disabled={busy}
+            onClick={() => submitPrompt(q.prompt)}
+            disabled={busy}
             title={q.prompt}
           >
             <span className="dot" style={{ background: `var(--${q.tone})` }} />
@@ -117,10 +145,19 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
         ))}
       </div>
 
-      <form onSubmit={(e) => { e.preventDefault(); submitPrompt(prompt); }} className={`prompt-bar ${busy ? "is-busy" : ""}`}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitPrompt(prompt);
+        }}
+        className={`prompt-bar ${busy ? "is-busy" : ""}`}
+      >
         <input
-          id="nl-query-input" name="prompt" type="text"
-          value={prompt} onChange={(e) => setPrompt(e.target.value)}
+          id="nl-query-input"
+          name="prompt"
+          type="text"
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
           placeholder="Ask for users, orders, or tell the AI to draft an email..."
           aria-label="AI assistant prompt"
         />
@@ -144,7 +181,9 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
               <Badge tone={isEmail ? "teal" : "violet"}>{result.tool_name || "sql_query"}</Badge>
               {result.detection_layer && <Badge tone="blue">{layerLabel(result.detection_layer)}</Badge>}
               <span className="mono muted" style={{ fontSize: "0.8rem" }}>{result.rule_triggered}</span>
-              {result.assistant_message && <span className="muted" style={{ fontSize: "0.84rem" }}>· {result.assistant_message}</span>}
+              {result.assistant_message && (
+                <span className="muted" style={{ fontSize: "0.84rem" }}>· {result.assistant_message}</span>
+              )}
             </div>
             <button type="button" className="btn btn-sm" onClick={() => setShowJson((s) => !s)}>
               {showJson ? "Hide JSON" : "Raw JSON"}
@@ -162,10 +201,16 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
               <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem" }}>
                 <Mail size={15} style={{ color: "var(--accent)" }} />
                 <strong>Drafted Email</strong>
-                <span className="muted">→ To: <code className="mono">{emailArgs.to || emailArgs.recipient || "—"}</code></span>
+                <span className="muted">
+                  → To: <code className="mono">{String(emailArgs.to || emailArgs.recipient || "—")}</code>
+                </span>
               </div>
-              <div style={{ fontSize: "0.85rem" }}><strong>Subject:</strong> {emailArgs.subject || "(No subject)"}</div>
-              <pre className="code-box" style={{ background: "var(--bg-surface)" }}>{emailArgs.body || ""}</pre>
+              <div style={{ fontSize: "0.85rem" }}>
+                <strong>Subject:</strong> {String(emailArgs.subject || "(No subject)")}
+              </div>
+              <pre className="code-box" style={{ background: "var(--bg-surface)" }}>
+                {String(emailArgs.body || "")}
+              </pre>
             </div>
           )}
 
@@ -173,7 +218,12 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
             <div className="banner banner-amber" style={{ flexWrap: "wrap" }}>
               <span>Paused for Human-in-the-Loop approval (Grant #{result.approval_id}).</span>
               <div style={{ display: "flex", gap: "8px" }}>
-                <button type="button" className="btn btn-sm btn-emerald" onClick={handleApproveAndRun} disabled={actBusy}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-emerald"
+                  onClick={handleApproveAndRun}
+                  disabled={actBusy}
+                >
                   {isEmail ? <Send size={13} /> : <CheckCircle2 size={13} />}
                   <span>{actBusy ? "Running..." : isEmail ? "Approve & Send Email" : "Approve & Run Query"}</span>
                 </button>
@@ -188,7 +238,9 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
             <div className={`banner ${execInfo.ok ? "banner-emerald" : "banner-crimson"}`}>
               <span>{execInfo.message}</span>
               {onViewDatabase && execInfo.sentEmail && (
-                <button type="button" className="btn btn-sm" onClick={onViewDatabase}>Open Sent Emails →</button>
+                <button type="button" className="btn btn-sm" onClick={onViewDatabase}>
+                  Open Sent Emails →
+                </button>
               )}
             </div>
           )}
@@ -199,8 +251,12 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }) {
                 <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
                 <tbody>
                   {rows.map((r, idx) => (
-                    <tr key={r.id ?? idx}>
-                      {cols.map((c) => <td key={c} className="mono" style={{ fontSize: "0.8rem" }}>{String(r[c] ?? "—")}</td>)}
+                    <tr key={typeof r.id === "number" || typeof r.id === "string" ? r.id : idx}>
+                      {cols.map((c) => (
+                        <td key={c} className="mono" style={{ fontSize: "0.8rem" }}>
+                          {String(r[c] ?? "—")}
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>

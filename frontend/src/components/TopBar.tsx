@@ -1,13 +1,14 @@
 /*
- * Glassmorphic top bar with live ACTIVE/HALTED badge, Verify Chain button, theme switch, API key input, and Kill Switch.
- * Rendered at the top of the workspace column in App.jsx.
+ * Glassmorphic top bar with live ACTIVE/HALTED badge, Verify Chain button, API key input, and Kill Switch.
+ * Rendered at the top of the workspace column in App.tsx.
  */
 
 import { KeyRound, Power, ShieldAlert, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
+import type { AuditVerifyResult, BadgeTone, StatusData, TabId } from "../types";
 import { Badge } from "./Badge";
 
-const TITLES = {
+const TITLES: Record<TabId, string> = {
   overview: "Security Overview",
   approvals: "HITL Approvals",
   audit: "Audit Log",
@@ -16,10 +17,29 @@ const TITLES = {
   benchmarks: "AI Benchmarks",
 };
 
+interface TopBarProps {
+  activeTab: TabId;
+  status: StatusData | null;
+  chainResult: AuditVerifyResult | null;
+  verifying: boolean;
+  killUpdating: boolean;
+  apiKey: string;
+  onVerifyChain: () => void;
+  onToggleKillSwitch: (next: boolean) => void;
+  onSaveApiKey: (nextKey: string) => void;
+}
+
 export default function TopBar({
-  activeTab, status, chainResult, verifying, killUpdating,
-  apiKey, onVerifyChain, onToggleKillSwitch, onSaveApiKey,
-}) {
+  activeTab,
+  status,
+  chainResult,
+  verifying,
+  killUpdating,
+  apiKey,
+  onVerifyChain,
+  onToggleKillSwitch,
+  onSaveApiKey,
+}: TopBarProps) {
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [draftKey, setDraftKey] = useState(apiKey || "");
 
@@ -27,11 +47,11 @@ export default function TopBar({
   const killed = Boolean(status?.killed);
   const authNeeded = Boolean(status?.auth_required);
 
-  const healthTone = !online ? "slate" : killed ? "crimson" : "emerald";
+  const healthTone: BadgeTone = !online ? "slate" : killed ? "crimson" : "emerald";
   const healthLabel = status === null ? "CONNECTING" : !online ? "OFFLINE" : killed ? "HALTED" : "ACTIVE";
 
   const tamperedCount = chainResult?.tampered_ids?.length ?? (chainResult?.broken_id ? 1 : 0);
-  const chainTone = !chainResult ? "slate" : chainResult.valid ? "emerald" : "crimson";
+  const chainTone: BadgeTone = !chainResult ? "slate" : chainResult.valid ? "emerald" : "crimson";
   const chainLabel = verifying
     ? "Verifying..."
     : !chainResult
@@ -42,7 +62,7 @@ export default function TopBar({
     ? `Tampered (${tamperedCount} rows)`
     : `Tampered #${chainResult.broken_id}`;
 
-  function handleSaveKey(e) {
+  function handleSaveKey(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     onSaveApiKey(draftKey);
     setShowKeyInput(false);
@@ -73,17 +93,29 @@ export default function TopBar({
           showKeyInput ? (
             <form onSubmit={handleSaveKey} className="topbar-group" style={{ gap: "6px" }}>
               <input
-                id="api-key-input" name="api_key" type="password" className="input mono"
-                style={{ width: "165px", padding: "5px 8px" }} placeholder="X-API-Key..."
-                value={draftKey} onChange={(e) => setDraftKey(e.target.value)} aria-label="Operator API Key" autoFocus
+                id="api-key-input"
+                name="api_key"
+                type="password"
+                className="input mono"
+                style={{ width: "165px", padding: "5px 8px" }}
+                placeholder="X-API-Key..."
+                value={draftKey}
+                onChange={(e) => setDraftKey(e.target.value)}
+                aria-label="Operator API Key"
+                autoFocus
               />
               <button type="submit" className="btn btn-sm btn-primary">Save</button>
               <button type="button" className="btn btn-sm" onClick={() => setShowKeyInput(false)}>Cancel</button>
             </form>
           ) : (
             <button
-              type="button" className={`btn btn-sm ${authNeeded && !apiKey ? "btn-amber" : ""}`}
-              onClick={() => { setDraftKey(apiKey || ""); setShowKeyInput(true); }} title="Set X-API-Key"
+              type="button"
+              className={`btn btn-sm ${authNeeded && !apiKey ? "btn-amber" : ""}`}
+              onClick={() => {
+                setDraftKey(apiKey || "");
+                setShowKeyInput(true);
+              }}
+              title="Set X-API-Key"
             >
               <KeyRound size={14} />
               <span>{apiKey ? "Key Set" : "API Key"}</span>

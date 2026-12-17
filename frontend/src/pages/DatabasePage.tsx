@@ -1,20 +1,36 @@
 /*
  * Live PostgreSQL / SQLite explorer displaying seeded Users, Orders, and AI-sent Emails.
- * Rendered by App.jsx when the Database tab is active; fetches via /api/sandbox/data.
+ * Rendered by App.tsx when the Database tab is active; fetches via /api/sandbox/data.
  */
 
-import { Database, Mail, RefreshCw, ShoppingBag, Users } from "lucide-react";
+import { Database, type LucideIcon, Mail, RefreshCw, ShoppingBag, Users } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../components/Badge";
+import type { SandboxData } from "../types";
 import { formatTime } from "../utils";
 
-export default function DatabasePage({ data, loading, onRefresh, onGoToLab }) {
-  const [subTab, setSubTab] = useState("users");
+type DbSubTab = "users" | "orders" | "emails";
+
+interface DbTabItem {
+  id: DbSubTab;
+  label: string;
+  icon: LucideIcon;
+}
+
+interface DatabasePageProps {
+  data: SandboxData | null;
+  loading: boolean;
+  onRefresh: () => void;
+  onGoToLab: () => void;
+}
+
+export default function DatabasePage({ data, loading, onRefresh, onGoToLab }: DatabasePageProps) {
+  const [subTab, setSubTab] = useState<DbSubTab>("users");
   const users = data?.users ?? [];
   const orders = data?.orders ?? [];
   const emails = data?.emails ?? [];
 
-  const tabs = [
+  const tabs: DbTabItem[] = [
     { id: "users", label: `Users (${users.length})`, icon: Users },
     { id: "orders", label: `Orders (${orders.length})`, icon: ShoppingBag },
     { id: "emails", label: `Sent Emails (${emails.length})`, icon: Mail },
@@ -25,7 +41,9 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }) {
       <div className="page-head">
         <div>
           <h1 className="page-title">Postgres Seed Data &amp; Outbox</h1>
-          <p className="page-sub">Live rows stored in <code className="mono">users</code>, <code className="mono">orders</code>, and AI-delivered <code className="mono">emails</code>.</p>
+          <p className="page-sub">
+            Live rows stored in <code className="mono">users</code>, <code className="mono">orders</code>, and AI-delivered <code className="mono">emails</code>.
+          </p>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
           <button type="button" className="btn" onClick={onGoToLab}>Ask AI in Demo Lab →</button>
@@ -41,7 +59,10 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }) {
             const Icon = t.icon;
             return (
               <button
-                key={t.id} type="button" role="tab" aria-selected={subTab === t.id}
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={subTab === t.id}
                 className={`seg-btn ${subTab === t.id ? "active" : ""}`}
                 onClick={() => setSubTab(t.id)}
               >
@@ -69,7 +90,11 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }) {
                       <td><strong>{u.name}</strong></td>
                       <td className="mono" style={{ color: "var(--accent)" }}>{u.email}</td>
                       <td>{u.role}</td>
-                      <td><Badge tone={u.plan === "Enterprise" ? "emerald" : u.plan === "Pro" ? "blue" : "slate"}>{u.plan}</Badge></td>
+                      <td>
+                        <Badge tone={u.plan === "Enterprise" ? "emerald" : u.plan === "Pro" ? "blue" : "slate"}>
+                          {u.plan}
+                        </Badge>
+                      </td>
                       <td className="muted">{u.country}</td>
                     </tr>
                   ))}
@@ -115,7 +140,9 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }) {
           <div key="emails-empty" className="panel empty-box tab-fade">
             <Mail size={26} className="subtle" />
             <strong>No sent emails yet</strong>
-            <span className="muted" style={{ fontSize: "0.84rem" }}>Ask the AI Assistant to write an email (e.g. to Alice Chen), then approve &amp; send it.</span>
+            <span className="muted" style={{ fontSize: "0.84rem" }}>
+              Ask the AI Assistant to write an email (e.g. to Alice Chen), then approve &amp; send it.
+            </span>
             <button type="button" className="btn btn-primary btn-sm" onClick={onGoToLab}>Open AI Assistant →</button>
           </div>
         ) : (

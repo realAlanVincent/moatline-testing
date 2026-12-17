@@ -1,19 +1,38 @@
 /*
  * Overview dashboard showing 4 icon-enhanced KPI cards, a decision ratio bar, and recent audit activity.
- * Rendered by App.jsx when the Overview tab is active.
+ * Rendered by App.tsx when the Overview tab is active.
  */
 
 import { Activity, Clock, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Badge, CountUp } from "../components/Badge";
+import type { AuditLogEntry, AuditVerifyResult, StatsData, StatusData, TabId } from "../types";
 import { formatTime, riskTone, statusTone } from "../utils";
 
-export default function OverviewPage({ stats, recentLogs, status, chainResult, loading, onNavigate, onSelectLog }) {
+interface OverviewPageProps {
+  stats: StatsData | null;
+  recentLogs: AuditLogEntry[];
+  status: StatusData | null;
+  chainResult: AuditVerifyResult | null;
+  loading: boolean;
+  onNavigate: (tab: TabId) => void;
+  onSelectLog: (log: AuditLogEntry) => void;
+}
+
+export default function OverviewPage({
+  stats,
+  recentLogs,
+  status,
+  chainResult,
+  loading,
+  onNavigate,
+  onSelectLog,
+}: OverviewPageProps) {
   const total = stats?.total_logs ?? 0;
   const allowed = stats?.allowed ?? 0;
   const blocked = stats?.blocked ?? 0;
   const pending = stats?.pending_approvals ?? 0;
   const paused = stats?.require_approval ?? 0;
-  const pct = (n) => (total > 0 ? Math.round((n / total) * 100) : 0);
+  const pct = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
   const killed = Boolean(status?.killed);
   const broken = Boolean(chainResult && !chainResult.valid);
 
@@ -40,7 +59,9 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
             <span className="kpi-label">Total Requests</span>
             <span className="kpi-icon kpi-icon-indigo"><Activity size={16} /></span>
           </div>
-          <span className="kpi-value" style={{ color: "var(--indigo)" }}>{loading && !stats ? "—" : <CountUp value={total} />}</span>
+          <span className="kpi-value" style={{ color: "var(--indigo)" }}>
+            {loading && !stats ? "—" : <CountUp value={total} />}
+          </span>
           <span className="kpi-hint">
             {stats
               ? `${Number(stats.avg_latency_ms).toFixed(1)} ms avg · Avg Risk: ${Math.round(Number(stats.avg_risk_score ?? 0))}/100`
@@ -53,7 +74,9 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
             <span className="kpi-label">Allowed</span>
             <span className="kpi-icon kpi-icon-emerald"><ShieldCheck size={16} /></span>
           </div>
-          <span className="kpi-value" style={{ color: "var(--emerald)" }}>{loading && !stats ? "—" : <CountUp value={allowed} />}</span>
+          <span className="kpi-value" style={{ color: "var(--emerald)" }}>
+            {loading && !stats ? "—" : <CountUp value={allowed} />}
+          </span>
           <span className="kpi-hint">{pct(allowed)}% pass rate</span>
         </div>
 
@@ -62,7 +85,9 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
             <span className="kpi-label">Blocked</span>
             <span className="kpi-icon kpi-icon-crimson"><ShieldAlert size={16} /></span>
           </div>
-          <span className="kpi-value" style={{ color: "var(--crimson)" }}>{loading && !stats ? "—" : <CountUp value={blocked} />}</span>
+          <span className="kpi-value" style={{ color: "var(--crimson)" }}>
+            {loading && !stats ? "—" : <CountUp value={blocked} />}
+          </span>
           <span className="kpi-hint">{stats ? `${stats.block_rate}% block rate` : "0% block rate"}</span>
         </div>
 

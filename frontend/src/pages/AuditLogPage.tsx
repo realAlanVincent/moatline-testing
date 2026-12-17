@@ -1,10 +1,12 @@
 /*
  * Searchable tamper-evident audit log table displaying SHA-256 chain links and red integrity alerts.
- * Rendered by App.jsx when the Audit Log tab is active.
+ * Rendered by App.tsx when the Audit Log tab is active.
  */
 
 import { Crosshair, RefreshCw, ScrollText, Search, ShieldAlert, ShieldCheck } from "lucide-react";
+import type { Dispatch, SetStateAction } from "react";
 import { Badge } from "../components/Badge";
+import type { AuditFilters, AuditLogEntry, AuditVerifyResult } from "../types";
 import { formatTime, layerLabel, riskTone, shortHash, statusTone } from "../utils";
 
 const DECISION_FILTERS = [
@@ -13,15 +15,35 @@ const DECISION_FILTERS = [
   { value: "BLOCKED", label: "Blocked" },
   { value: "REQUIRE_APPROVAL", label: "Paused" },
   { value: "APPROVED", label: "Approved" },
-];
+] as const;
+
+interface AuditLogPageProps {
+  logs: AuditLogEntry[];
+  loading: boolean;
+  filters: AuditFilters;
+  onChangeFilters: Dispatch<SetStateAction<AuditFilters>>;
+  chainResult: AuditVerifyResult | null;
+  verifying: boolean;
+  onRefresh: () => void;
+  onVerifyChain: () => void;
+  onSelectLog: (log: AuditLogEntry) => void;
+}
 
 export default function AuditLogPage({
-  logs, loading, filters, onChangeFilters, chainResult, verifying, onRefresh, onVerifyChain, onSelectLog,
-}) {
+  logs,
+  loading,
+  filters,
+  onChangeFilters,
+  chainResult,
+  verifying,
+  onRefresh,
+  onVerifyChain,
+  onSelectLog,
+}: AuditLogPageProps) {
   const isBroken = Boolean(chainResult && !chainResult.valid);
   const brokenId = chainResult?.broken_id ?? null;
   const tamperedIds = chainResult?.tampered_ids ?? (brokenId !== null ? [brokenId] : []);
-  const tamperedSet = new Set(tamperedIds);
+  const tamperedSet = new Set<number>(tamperedIds);
 
   function jumpToRow() {
     if (!brokenId) return;
@@ -66,16 +88,23 @@ export default function AuditLogPage({
         <div style={{ position: "relative", flex: "1 1 220px", display: "flex", alignItems: "center" }}>
           <Search size={14} style={{ position: "absolute", left: "11px", color: "var(--text-muted)" }} />
           <input
-            id="audit-search" name="q" type="search" className="input" style={{ width: "100%", paddingLeft: "32px" }}
-            placeholder="Search prompt, SQL, rule, or tool..." value={filters.q}
-            onChange={(e) => onChangeFilters((prev) => ({ ...prev, q: e.target.value }))} aria-label="Search audit logs"
+            id="audit-search"
+            name="q"
+            type="search"
+            className="input"
+            style={{ width: "100%", paddingLeft: "32px" }}
+            placeholder="Search prompt, SQL, rule, or tool..."
+            value={filters.q}
+            onChange={(e) => onChangeFilters((prev) => ({ ...prev, q: e.target.value }))}
+            aria-label="Search audit logs"
           />
         </div>
 
         <div className="segmented" role="group" aria-label="Filter by decision">
           {DECISION_FILTERS.map((d) => (
             <button
-              key={d.value} type="button"
+              key={d.value}
+              type="button"
               className={`seg-btn ${filters.decision === d.value ? "active" : ""}`}
               onClick={() => onChangeFilters((prev) => ({ ...prev, decision: d.value }))}
             >
@@ -92,7 +121,17 @@ export default function AuditLogPage({
       <div className="table-wrap">
         <table className="data-table">
           <thead>
-            <tr><th>#ID</th><th>Decision</th><th>Risk</th><th>Layer</th><th>Protocol / Tool</th><th>Rule Triggered</th><th>Hash Link (prev → curr)</th><th>Prompt / SQL</th><th>Time</th></tr>
+            <tr>
+              <th>#ID</th>
+              <th>Decision</th>
+              <th>Risk</th>
+              <th>Layer</th>
+              <th>Protocol / Tool</th>
+              <th>Rule Triggered</th>
+              <th>Hash Link (prev → curr)</th>
+              <th>Prompt / SQL</th>
+              <th>Time</th>
+            </tr>
           </thead>
           <tbody>
             {logs.length === 0 ? (

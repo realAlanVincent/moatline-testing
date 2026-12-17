@@ -6,12 +6,18 @@
 
 import { RefreshCw } from "lucide-react";
 import { Badge } from "../components/Badge";
+import type { BenchmarkEngineMetrics, BenchmarksData } from "../types";
 
-const fmtPct = (v) => (typeof v === "number" ? `${(v * 100).toFixed(1)}%` : "—");
-const fmtNum = (v, d = 3) => (typeof v === "number" ? v.toFixed(d) : "—");
-const fmtMs = (v) => (typeof v === "number" ? `${v.toFixed(1)} ms` : "—");
+const fmtPct = (v: number | undefined): string => (typeof v === "number" ? `${(v * 100).toFixed(1)}%` : "—");
+const fmtNum = (v: number | undefined, d = 3): string => (typeof v === "number" ? v.toFixed(d) : "—");
+const fmtMs = (v: number | undefined): string => (typeof v === "number" ? `${v.toFixed(1)} ms` : "—");
 
-function MiniBar({ value, color = "var(--accent)" }) {
+interface MiniBarProps {
+  value: number | undefined;
+  color?: string;
+}
+
+function MiniBar({ value, color = "var(--accent)" }: MiniBarProps) {
   const pct = typeof value === "number" ? Math.max(0, Math.min(100, value * 100)) : 0;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: "110px" }}>
@@ -41,7 +47,13 @@ function MiniBar({ value, color = "var(--accent)" }) {
   );
 }
 
-export default function BenchmarksPage({ data, loading, onRefresh }) {
+interface BenchmarksPageProps {
+  data: BenchmarksData | null;
+  loading: boolean;
+  onRefresh: () => void;
+}
+
+export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksPageProps) {
   if (loading && !data) {
     return (
       <div className="panel">
@@ -74,7 +86,7 @@ export default function BenchmarksPage({ data, loading, onRefresh }) {
     regex?.num_samples ??
     116;
 
-  const engines = [
+  const engines: { name: string; row: BenchmarkEngineMetrics | undefined; recommended: boolean }[] = [
     { name: "Regex Baseline", row: regex, recommended: false },
     { name: "TF-IDF + LogReg (Trained)", row: tfidf, recommended: false },
     { name: "DeBERTa-v3 ONNX", row: onnx, recommended: false },
@@ -310,9 +322,17 @@ export default function BenchmarksPage({ data, loading, onRefresh }) {
                     {pii.cases.map((c) => (
                       <tr key={c.id}>
                         <td><code>{c.id}</code></td>
-                        <td><Badge tone={c.label === "pii" ? "crimson" : c.label === "contextual" ? "amber" : "slate"}>{c.label}</Badge></td>
-                        <td>{c.regex_flagged ? <Badge tone="crimson">Flagged</Badge> : <Badge tone="slate">Missed / Safe</Badge>}</td>
-                        <td>{c.presidio_high_risk_flagged ? <Badge tone="emerald">Caught</Badge> : <Badge tone="slate">Allowed</Badge>}</td>
+                        <td>
+                          <Badge tone={c.label === "pii" ? "crimson" : c.label === "contextual" ? "amber" : "slate"}>
+                            {c.label}
+                          </Badge>
+                        </td>
+                        <td>
+                          {c.regex_flagged ? <Badge tone="crimson">Flagged</Badge> : <Badge tone="slate">Missed / Safe</Badge>}
+                        </td>
+                        <td>
+                          {c.presidio_high_risk_flagged ? <Badge tone="emerald">Caught</Badge> : <Badge tone="slate">Allowed</Badge>}
+                        </td>
                         <td>{fmtNum(c.presidio_risk_score, 2)}</td>
                         <td>
                           {Array.isArray(c.presidio_entities) && c.presidio_entities.length > 0
