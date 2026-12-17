@@ -38,6 +38,7 @@ def compute_row_hash(
     *, prev_hash: str, timestamp: datetime, protocol: str, tool_name: str,
     actor: str | None, user_prompt: str, generated_sql: str, request_payload: str,
     decision: str, rule_triggered: str, latency_ms: float,
+    risk_score: int = 0, detection_layer: str = "deterministic",
 ) -> str:
     """Compute SHA-256(prev_hash + all audit fields) so any edit invalidates the hash."""
     payload = {
@@ -45,6 +46,7 @@ def compute_row_hash(
         "tool_name": tool_name, "actor": actor, "user_prompt": user_prompt,
         "generated_sql": generated_sql, "request_payload": request_payload,
         "decision": decision, "rule_triggered": rule_triggered,
+        "risk_score": int(risk_score), "detection_layer": detection_layer,
         "latency_ms": round(float(latency_ms), 4),
     }
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
@@ -55,9 +57,11 @@ def append_audit_log(
     db: Session, *, user_prompt: str, generated_sql: str, decision: str,
     rule_triggered: str, protocol: str = "http", tool_name: str = "sql_query",
     actor: str | None = None, request_payload: str = "", latency_ms: float = 0.0,
+    risk_score: int = 0, detection_layer: str = "deterministic", risk_breakdown: str = "{}",
 ) -> AuditLog:
     """Append one hash-chained AuditLog row safely under concurrent requests."""
     rounded_ms = round(float(latency_ms), 4)
+    normalized_risk = int(risk_score)
     with _thread_lock:
         for attempt in range(5):
             bind = db.get_bind()
@@ -72,13 +76,15 @@ def append_audit_log(
                 actor=actor, user_prompt=user_prompt, generated_sql=generated_sql,
                 request_payload=request_payload, decision=decision,
                 rule_triggered=rule_triggered, latency_ms=rounded_ms,
+                risk_score=normalized_risk, detection_layer=detection_layer,
             )
             entry = AuditLog(
                 timestamp=ts, protocol=protocol, tool_name=tool_name, actor=actor,
                 user_prompt=user_prompt, generated_sql=generated_sql,
                 request_payload=request_payload, decision=decision,
-                rule_triggered=rule_triggered, latency_ms=rounded_ms,
-                prev_hash=prev_hash, curr_hash=curr_hash,
+                rule_triggered=rule_triggered, risk_score=normalized_risk,
+                detection_layer=detection_layer, risk_breakdown=risk_breakdown,
+                latency_ms=rounded_ms, prev_hash=prev_hash, curr_hash=curr_hash,
             )
             db.add(entry)
             try:
@@ -105,6 +111,7 @@ def verify_chain(db: Session) -> ChainVerification:
             tool_name=row.tool_name, actor=row.actor, user_prompt=row.user_prompt,
             generated_sql=row.generated_sql, request_payload=row.request_payload,
             decision=row.decision, rule_triggered=row.rule_triggered, latency_ms=row.latency_ms,
+            risk_score=row.risk_score, detection_layer=row.detection_layer,
         )
         if row.prev_hash != expected_prev or row.curr_hash != expected_curr:
             tampered_ids.append(row.id)

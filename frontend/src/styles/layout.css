@@ -67,6 +67,8 @@
 .nav-violet.active { background: linear-gradient(90deg, rgba(124, 58, 237, 0.1), #fff); }
 .nav-teal { --nav-accent: #0d9488; }
 .nav-teal.active { background: linear-gradient(90deg, rgba(13, 148, 136, 0.1), #fff); }
+.nav-indigo { --nav-accent: #4f46e5; }
+.nav-indigo.active { background: linear-gradient(90deg, rgba(79, 70, 229, 0.1), #fff); }
 
 .nav-item-left { display: flex; align-items: center; gap: 9px; }
 .nav-count {

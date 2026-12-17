@@ -5,8 +5,8 @@
 
 import { ArrowDown, X } from "lucide-react";
 import { useEffect } from "react";
-import { formatTime, prettyJson, shortHash, statusTone } from "../utils";
-import { Badge, CopyButton } from "./Badge";
+import { formatTime, layerLabel, prettyJson, riskTone, shortHash, statusTone } from "../utils";
+import { Badge, CopyButton, RiskMeter } from "./Badge";
 
 export default function LogModal({ entry, chainResult, onClose }) {
   useEffect(() => {
@@ -43,6 +43,24 @@ export default function LogModal({ entry, chainResult, onClose }) {
           <div><div className="kpi-label">Tool</div><div className="mono">{entry.protocol} · {entry.tool_name}</div></div>
           <div><div className="kpi-label">Rule</div><div className="mono">{entry.rule_triggered}</div></div>
           <div><div className="kpi-label">Latency</div><div className="mono">{Number(entry.latency_ms ?? 0).toFixed(2)} ms</div></div>
+          <div>
+            <div className="kpi-label">Risk Score</div>
+            <div><Badge tone={riskTone(entry.risk_score)}>{entry.risk_score ?? 0}/100</Badge></div>
+          </div>
+          <div>
+            <div className="kpi-label">Detection Layer</div>
+            <div><Badge tone="blue">{layerLabel(entry.detection_layer)}</Badge></div>
+          </div>
+        </div>
+
+        <div className="panel" style={{ padding: "12px 14px", display: "grid", gap: "8px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <span className="kpi-label">Explainable Risk Breakdown</span>
+            <span className="subtle" style={{ fontSize: "0.74rem" }}>
+              <code className="mono">risk_score</code> &amp; <code className="mono">detection_layer</code> protected by SHA-256 hash
+            </span>
+          </div>
+          <RiskMeter score={entry.risk_score ?? 0} breakdown={entry.risk_breakdown} />
         </div>
 
         <div style={{ display: "grid", gap: "6px" }}>

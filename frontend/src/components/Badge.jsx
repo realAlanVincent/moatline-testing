@@ -5,6 +5,7 @@
 
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
+import { parseBreakdown, riskTone } from "../utils";
 
 export function MoatlineLogo({ size = 28 }) {
   return (
@@ -69,5 +70,44 @@ export function CopyButton({ text, label = "Copy" }) {
       {copied ? <Check size={12} /> : <Copy size={12} />}
       <span>{copied ? "Copied" : label}</span>
     </button>
+  );
+}
+
+export function RiskMeter({ score = 0, breakdown = null, compact = false }) {
+  const clamped = Math.max(0, Math.min(100, Math.round(Number(score ?? 0))));
+  const tone = riskTone(clamped);
+  const bd = parseBreakdown(breakdown);
+  const hasBreakdown = Object.keys(bd).length > 0;
+  const pct = (val) => `${Math.round(Math.max(0, Math.min(1, Number(val ?? 0))) * 100)}%`;
+  const hasDeberta = bd.ml_deberta !== null && bd.ml_deberta !== undefined;
+  const piiEntities = Array.isArray(bd.pii_entities) ? bd.pii_entities : [];
+  const recentBlocks = Number(bd.recent_blocks ?? 0);
+
+  return (
+    <div className="risk-meter">
+      <div className="risk-meter-head">
+        <Badge tone={tone}>Risk {clamped}/100</Badge>
+        <div className="risk-bar-track" aria-label={`Risk score ${clamped} out of 100`}>
+          <div className="risk-bar-fill" style={{ width: `${clamped}%`, background: `var(--${tone})` }} />
+        </div>
+      </div>
+
+      {!compact && hasBreakdown && (
+        <div className="risk-pills">
+          <span className="risk-pill">TF-IDF: {pct(bd.ml_tfidf)}</span>
+          <span className="risk-pill">
+            DeBERTa: {hasDeberta ? pct(bd.ml_deberta) : "Skipped (fast-path)"}
+          </span>
+          <span className="risk-pill">
+            PII NER: {pct(bd.pii_risk)}
+            {piiEntities.length > 0 && ` (${piiEntities.join(", ")})`}
+          </span>
+          <span className="risk-pill">
+            Behavior: {pct(bd.behavior_risk)}
+            {recentBlocks > 0 && ` (${recentBlocks} recent ${recentBlocks === 1 ? "block" : "blocks"})`}
+          </span>
+        </div>
+      )}
+    </div>
   );
 }

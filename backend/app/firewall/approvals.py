@@ -45,6 +45,8 @@ def create_pending_approval(
     arguments: dict[str, Any],
     rule_triggered: str,
     reason: str,
+    risk_score: int = 0,
+    risk_breakdown: str = "{}",
 ) -> ApprovalRequest:
     """Persist a PENDING approval row bound to the canonical SHA-256 request fingerprint."""
     approval = ApprovalRequest(
@@ -58,6 +60,8 @@ def create_pending_approval(
         request_fingerprint=compute_fingerprint(tool_name, arguments),
         rule_triggered=rule_triggered,
         reason=reason or f"Paused pending human approval ({rule_triggered})",
+        risk_score=int(risk_score),
+        risk_breakdown=risk_breakdown,
     )
     db.add(approval)
     db.commit()

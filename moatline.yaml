@@ -63,3 +63,13 @@ sandbox:
   groq_api_key: "${GROQ_API_KEY:-}"
   database_url: "${DATABASE_URL:-sqlite:///./moatline.db}"
   model: "openai/gpt-oss-120b"
+
+ai_firewall:
+  enabled: true
+  ml_enabled: true
+  use_transformer: true
+  pii_ner_enabled: true
+  anomaly_enabled: true
+  medium_risk_threshold: 50
+  high_risk_threshold: 75
+  anomaly_window_seconds: 300

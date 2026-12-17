@@ -129,6 +129,17 @@ class SandboxConfig(_StrictModel):
         return value.strip() or None if isinstance(value, str) else value
 
 
+class AiFirewallConfig(_StrictModel):
+    enabled: bool = True
+    ml_enabled: bool = True
+    use_transformer: bool = True
+    pii_ner_enabled: bool = True
+    anomaly_enabled: bool = True
+    medium_risk_threshold: int = Field(default=50, ge=0, le=100)
+    high_risk_threshold: int = Field(default=75, ge=0, le=100)
+    anomaly_window_seconds: int = Field(default=300, gt=0)
+
+
 class PolicyConfig(_StrictModel):
     version: str = "1"
     scanners: ScannersConfig = Field(default_factory=ScannersConfig)
@@ -136,6 +147,7 @@ class PolicyConfig(_StrictModel):
     sql_firewall: SqlFirewallConfig = Field(default_factory=SqlFirewallConfig)
     approvals: ApprovalsConfig = Field(default_factory=ApprovalsConfig)
     sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
+    ai_firewall: AiFirewallConfig = Field(default_factory=AiFirewallConfig)
 
 
 def _expand_env(yaml_text: str, env: Mapping[str, str]) -> str:

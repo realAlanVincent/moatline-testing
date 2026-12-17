@@ -1,6 +1,8 @@
 """Gateway control endpoints: /api/status, /api/kill-switch, /api/policy, and /api/stats.
 Registered in main.py and consumed by the frontend TopBar and OverviewPage."""
 
+import json
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -63,6 +65,7 @@ def get_stats(db: Session = Depends(get_db)) -> StatsResponse:
             func.coalesce(func.sum(case((AuditLog.decision == "APPROVED", 1), else_=0)), 0).label("approved"),
             func.coalesce(func.sum(case((AuditLog.decision == "REQUIRE_APPROVAL", 1), else_=0)), 0).label("require_approval"),
             func.coalesce(func.avg(AuditLog.latency_ms), 0.0).label("avg_latency"),
+            func.coalesce(func.avg(AuditLog.risk_score), 0.0).label("avg_risk"),
         )
     ).one()
 
@@ -80,6 +83,7 @@ def get_stats(db: Session = Depends(get_db)) -> StatsResponse:
         pending_approvals=pending,
         block_rate=round((blocked / total) * 100.0, 2) if total else 0.0,
         avg_latency_ms=round(float(row.avg_latency or 0.0), 4),
+        avg_risk_score=round(float(row.avg_risk or 0.0), 2),
     )
 
 
@@ -100,3 +104,25 @@ def get_dashboard(
         approvals=list_approvals(status=app_filter, db=db),
         chain=verify_audit_chain(db),
     )
+
+
+_BENCHMARK_FILES = (
+    "regex_baseline.json",
+    "tfidf_ml_baseline.json",
+    "transformer_onnx_baseline.json",
+    "hybrid_cascade_benchmark.json",
+    "pii_comparison.json",
+)
+
+
+@router.get("/benchmarks")
+def get_benchmarks() -> dict[str, Any]:
+    """Load and return saved offline benchmark JSON summaries from backend/benchmarks/results/."""
+    results_dir = Path(__file__).resolve().parents[2] / "benchmarks" / "results"
+    payload: dict[str, Any] = {}
+    for filename in _BENCHMARK_FILES:
+        path = results_dir / filename
+        if path.exists():
+            with open(path, encoding="utf-8") as f:
+                payload[path.stem] = json.load(f)
+    return payload

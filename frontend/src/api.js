@@ -55,3 +55,4 @@ export const tamperAuditRow = (payload) => apiFetch("/api/sandbox/tamper", { met
 export const runNlQuery = (prompt) => apiFetch("/api/query", { method: "POST", body: JSON.stringify({ prompt }) });
 export const fetchSandboxData = () => apiFetch("/api/sandbox/data");
 export const runSandboxApproval = (id) => apiFetch(`/api/sandbox/run-approval/${id}`, { method: "POST", body: "{}" });
+export const fetchBenchmarks = () => apiFetch("/api/benchmarks");

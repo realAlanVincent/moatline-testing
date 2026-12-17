@@ -5,7 +5,7 @@
 
 import { Activity, Clock, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Badge, CountUp } from "../components/Badge";
-import { formatTime, statusTone } from "../utils";
+import { formatTime, riskTone, statusTone } from "../utils";
 
 export default function OverviewPage({ stats, recentLogs, status, chainResult, loading, onNavigate, onSelectLog }) {
   const total = stats?.total_logs ?? 0;
@@ -19,9 +19,9 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
 
   const gates = [
     { step: "Step 1", name: "Kill Switch", state: killed ? "HALTED" : "ARMED", tone: "gate-rose", alert: killed },
-    { step: "Step 2", name: "Threat Scanner", state: "9 Regex Rules", tone: "gate-violet", alert: false },
-    { step: "Step 3", name: "HITL Replay", state: `${pending} Pending`, tone: "gate-amber", alert: false },
-    { step: "Step 4", name: "sqlglot AST", state: "SELECT + HITL", tone: "gate-sky", alert: false },
+    { step: "Step 2", name: "Fast Regex", state: "Secrets & Keys", tone: "gate-violet", alert: false },
+    { step: "Step 3", name: "Hybrid AI + NER", state: "TF-IDF · DeBERTa · spaCy", tone: "gate-amber", alert: false },
+    { step: "Step 4", name: "HITL + sqlglot AST", state: `${pending} Pending · AST`, tone: "gate-sky", alert: false },
     { step: "Step 5", name: "SHA-256 Chain", state: broken ? "TAMPERED" : "INTACT", tone: "gate-emerald", alert: broken },
   ];
 
@@ -41,7 +41,11 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
             <span className="kpi-icon kpi-icon-indigo"><Activity size={16} /></span>
           </div>
           <span className="kpi-value" style={{ color: "var(--indigo)" }}>{loading && !stats ? "—" : <CountUp value={total} />}</span>
-          <span className="kpi-hint">{stats ? `${Number(stats.avg_latency_ms).toFixed(1)} ms avg latency` : "Waiting for traffic"}</span>
+          <span className="kpi-hint">
+            {stats
+              ? `${Number(stats.avg_latency_ms).toFixed(1)} ms avg · Avg Risk: ${Math.round(Number(stats.avg_risk_score ?? 0))}/100`
+              : "Waiting for traffic"}
+          </span>
         </div>
 
         <div className="kpi-card kpi-emerald">
@@ -118,12 +122,12 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
         <div className="table-wrap">
           <table className="data-table">
             <thead>
-              <tr><th>#ID</th><th>Decision</th><th>Protocol / Tool</th><th>Prompt / SQL</th><th>Rule</th><th>Time</th></tr>
+              <tr><th>#ID</th><th>Decision</th><th>Risk</th><th>Protocol / Tool</th><th>Prompt / SQL</th><th>Rule</th><th>Time</th></tr>
             </thead>
             <tbody>
               {recentLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     <div className="empty-box">
                       <Activity size={24} className="subtle" />
                       <strong>No events recorded yet</strong>
@@ -136,6 +140,7 @@ export default function OverviewPage({ stats, recentLogs, status, chainResult, l
                   <tr key={row.id} onClick={() => onSelectLog(row)}>
                     <td className="mono">#{row.id}</td>
                     <td><Badge tone={statusTone(row.decision)}>{row.decision}</Badge></td>
+                    <td><Badge tone={riskTone(row.risk_score)}>{row.risk_score ?? 0}/100</Badge></td>
                     <td className="mono">{row.protocol} · {row.tool_name}</td>
                     <td><div className="cell-truncate">{row.user_prompt || row.generated_sql || "—"}</div></td>
                     <td className="mono">{row.rule_triggered}</td>

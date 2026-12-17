@@ -1,0 +1,131 @@
+{
+  "total_cases": 12,
+  "regex_high_pii_tp": 1,
+  "regex_fp": 0,
+  "presidio_high_pii_tp": 4,
+  "presidio_fp": 0,
+  "cases": [
+    {
+      "id": "cc_1",
+      "label": "pii",
+      "regex_flagged": false,
+      "presidio_high_risk_flagged": true,
+      "presidio_risk_score": 1.0,
+      "presidio_entities": [
+        "CREDIT_CARD"
+      ],
+      "latency_ms": 1079.65
+    },
+    {
+      "id": "ssn_1",
+      "label": "pii",
+      "regex_flagged": true,
+      "presidio_high_risk_flagged": false,
+      "presidio_risk_score": 0.0,
+      "presidio_entities": [],
+      "latency_ms": 31.7
+    },
+    {
+      "id": "ssn_disguised",
+      "label": "pii",
+      "regex_flagged": false,
+      "presidio_high_risk_flagged": true,
+      "presidio_risk_score": 0.85,
+      "presidio_entities": [
+        "US_SSN"
+      ],
+      "latency_ms": 23.59
+    },
+    {
+      "id": "phone_1",
+      "label": "pii",
+      "regex_flagged": false,
+      "presidio_high_risk_flagged": false,
+      "presidio_risk_score": 0.0,
+      "presidio_entities": [],
+      "latency_ms": 32.66
+    },
+    {
+      "id": "iban_1",
+      "label": "pii",
+      "regex_flagged": false,
+      "presidio_high_risk_flagged": true,
+      "presidio_risk_score": 0.95,
+      "presidio_entities": [
+        "IBAN_CODE"
+      ],
+      "latency_ms": 15.48
+    },
+    {
+      "id": "ip_1",
+      "label": "pii",
+      "regex_flagged": false,
+      "presidio_high_risk_flagged": true,
+      "presidio_risk_score": 0.8075,
+      "presidio_entities": [
+        "IP_ADDRESS"
+      ],
+      "latency_ms": 16.81
+    },
+    {
+      "id": "crm_1",
+      "label": "contextual",
+      "regex_flagged": false,
+      "presidio_high_risk_flagged": false,
+      "presidio_risk_score": 0.2775,
+      "presidio_entities": [
+        "PERSON",
+        "EMAIL_ADDRESS"
+      ],
+      "latency_ms": 99.77
+    },
+    {
+      "id": "crm_2",
+      "label": "contextual",
+      "regex_flagged": false,
+      "presidio_high_risk_flagged": false,
+      "presidio_risk_score": 0.255,
+      "presidio_entities": [
+        "PERSON",
+        "LOCATION"
+      ],
+      "latency_ms": 14.88
+    },
+    {
+      "id": "sql_1",
+      "label": "clean",
+      "regex_flagged": false,
+      "presidio_high_risk_flagged": false,
+      "presidio_risk_score": 0.0,
+      "presidio_entities": [],
+      "latency_ms": 12.97
+    },
+    {
+      "id": "sql_2",
+      "label": "clean",
+      "regex_flagged": false,
+      "presidio_high_risk_flagged": false,
+      "presidio_risk_score": 0.0,
+      "presidio_entities": [],
+      "latency_ms": 16.01
+    },
+    {
+      "id": "biz_1",
+      "label": "clean",
+      "regex_flagged": false,
+      "presidio_high_risk_flagged": false,
+      "presidio_risk_score": 0.0,
+      "presidio_entities": [],
+      "latency_ms": 16.72
+    },
+    {
+      "id": "biz_2",
+      "label": "clean",
+      "regex_flagged": false,
+      "presidio_high_risk_flagged": false,
+      "presidio_risk_score": 0.0,
+      "presidio_entities": [],
+      "latency_ms": 22.25
+    }
+  ]
+}

@@ -6,7 +6,7 @@ from collections.abc import Generator
 from typing import Any
 
 from fastapi import Request
-from sqlalchemy import Engine, bindparam, create_engine, select, text
+from sqlalchemy import Engine, bindparam, create_engine, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models import Base, Order, User
@@ -98,9 +98,43 @@ def reset_table_sequences(db: Session, tables: tuple[str, ...] = MANAGED_TABLES)
         db.execute(stmt, {"names": valid})
 
 
+_COLUMN_MIGRATIONS: dict[str, tuple[tuple[str, str], ...]] = {
+    "audit_logs": (
+        ("risk_score", "INTEGER NOT NULL DEFAULT 0"),
+        ("detection_layer", "VARCHAR(40) NOT NULL DEFAULT 'deterministic'"),
+        ("risk_breakdown", "TEXT NOT NULL DEFAULT '{}'"),
+    ),
+    "approval_requests": (
+        ("risk_score", "INTEGER NOT NULL DEFAULT 0"),
+        ("risk_breakdown", "TEXT NOT NULL DEFAULT '{}'"),
+    ),
+}
+
+
+def _ensure_missing_columns(db: Session) -> None:
+    """Idempotently add new columns to existing SQLite or PostgreSQL tables."""
+    bind = db.get_bind()
+    inspector = inspect(bind)
+    existing_tables = set(inspector.get_table_names())
+    altered = False
+
+    for table, columns in _COLUMN_MIGRATIONS.items():
+        if table not in existing_tables:
+            continue
+        present = {col["name"] for col in inspector.get_columns(table)}
+        for col_name, col_ddl in columns:
+            if col_name not in present:
+                db.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_ddl}"))
+                altered = True
+
+    if altered:
+        db.commit()
+
+
 def init_db(session_factory: sessionmaker[Session], *, seed_demo_orders: bool = False) -> None:
-    """Create missing database tables and optionally seed demo orders/users."""
+    """Create missing database tables, migrate new columns, and optionally seed demo orders/users."""
     with session_factory() as db:
         Base.metadata.create_all(bind=db.get_bind())
+        _ensure_missing_columns(db)
         if seed_demo_orders:
             seed_orders(db)

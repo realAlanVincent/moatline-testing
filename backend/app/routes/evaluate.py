@@ -32,6 +32,9 @@ def _to_response(verdict: GuardVerdict) -> GuardVerdictResponse:
         curr_hash=verdict.curr_hash,
         approval_id=verdict.approval_id,
         latency_ms=verdict.latency_ms,
+        risk_score=verdict.risk_score,
+        detection_layer=verdict.detection_layer,
+        risk_breakdown=verdict.risk_breakdown,
     )
 
 

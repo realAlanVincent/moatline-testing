@@ -93,6 +93,9 @@ class AuditLog(Base):
     request_payload: Mapped[str] = mapped_column(Text, default="", nullable=False)
     decision: Mapped[str] = mapped_column(String(20), nullable=False)
     rule_triggered: Mapped[str] = mapped_column(String(120), nullable=False)
+    risk_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    detection_layer: Mapped[str] = mapped_column(String(40), default="deterministic", nullable=False)
+    risk_breakdown: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     latency_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     prev_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     curr_hash: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -114,6 +117,8 @@ class ApprovalRequest(Base):
     request_fingerprint: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     rule_triggered: Mapped[str] = mapped_column(String(120), nullable=False)
     reason: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    risk_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    risk_breakdown: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     reviewer_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     audit_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(

@@ -3,7 +3,7 @@
  * Rendered by App.jsx.
  */
 
-import { Activity, Database, FileCheck2, FlaskConical, RefreshCw, ScrollText } from "lucide-react";
+import { Activity, BarChart3, Database, FileCheck2, FlaskConical, RefreshCw, ScrollText } from "lucide-react";
 import { MoatlineLogo } from "./Badge";
 
 export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refreshing }) {
@@ -61,6 +61,7 @@ export default function Sidebar({ activeTab, onSelectTab, stats, onRefresh, refr
 
         <div className="nav-section" style={{ marginTop: "10px" }}>Testing</div>
         {renderBtn({ id: "lab", label: "Demo Lab", icon: FlaskConical, tone: "nav-teal", count: null, amber: false })}
+        {renderBtn({ id: "benchmarks", label: "AI Benchmarks", icon: BarChart3, tone: "nav-indigo", count: null, amber: false })}
       </nav>
 
       <div className="sidebar-footer">

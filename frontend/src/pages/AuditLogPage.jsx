@@ -5,7 +5,7 @@
 
 import { Crosshair, RefreshCw, ScrollText, Search, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Badge } from "../components/Badge";
-import { formatTime, shortHash, statusTone } from "../utils";
+import { formatTime, layerLabel, riskTone, shortHash, statusTone } from "../utils";
 
 const DECISION_FILTERS = [
   { value: "ALL", label: "All" },
@@ -92,12 +92,12 @@ export default function AuditLogPage({
       <div className="table-wrap">
         <table className="data-table">
           <thead>
-            <tr><th>#ID</th><th>Decision</th><th>Protocol / Tool</th><th>Rule Triggered</th><th>Hash Link (prev → curr)</th><th>Prompt / SQL</th><th>Time</th></tr>
+            <tr><th>#ID</th><th>Decision</th><th>Risk</th><th>Layer</th><th>Protocol / Tool</th><th>Rule Triggered</th><th>Hash Link (prev → curr)</th><th>Prompt / SQL</th><th>Time</th></tr>
           </thead>
           <tbody>
             {logs.length === 0 ? (
               <tr>
-                <td colSpan={7}>
+                <td colSpan={9}>
                   <div className="empty-box">
                     <ScrollText size={24} className="subtle" />
                     <strong>No matching audit entries</strong>
@@ -120,6 +120,8 @@ export default function AuditLogPage({
                         {isDownstream && <Badge tone="amber">CHAIN BROKEN</Badge>}
                       </div>
                     </td>
+                    <td><Badge tone={riskTone(row.risk_score)}>{row.risk_score ?? 0}/100</Badge></td>
+                    <td><Badge tone="blue">{layerLabel(row.detection_layer)}</Badge></td>
                     <td className="mono">{row.protocol} · {row.tool_name}</td>
                     <td className="mono">{row.rule_triggered}</td>
                     <td className="mono muted" style={{ fontSize: "0.76rem", whiteSpace: "nowrap" }}>

@@ -49,3 +49,36 @@ export function impactClass(decision) {
   if (["REQUIRE_APPROVAL", "PENDING"].includes(norm)) return "impact-pending";
   return "";
 }
+
+export function riskTone(score) {
+  const n = Number(score ?? 0);
+  if (n >= 75) return "crimson";
+  if (n >= 50) return "amber";
+  return "emerald";
+}
+
+const LAYER_LABELS = {
+  hybrid_ai: "Hybrid AI",
+  presidio_ner: "Presidio NER",
+  deterministic_regex: "Fast Regex",
+  sql_ast: "SQL AST",
+  tool_policy: "Tool Policy",
+  kill_switch: "Kill Switch",
+  hitl_grant: "HITL Grant",
+};
+
+export function layerLabel(layer) {
+  if (!layer) return "Deterministic";
+  return LAYER_LABELS[String(layer)] || "Deterministic";
+}
+
+export function parseBreakdown(raw) {
+  if (!raw) return {};
+  if (typeof raw === "object") return Array.isArray(raw) ? {} : raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}

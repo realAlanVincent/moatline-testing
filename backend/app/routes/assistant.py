@@ -15,7 +15,14 @@ from app.auth import require_api_key
 from app.config import PolicyConfig
 from app.db import get_db
 from app.firewall.audit import append_audit_log
-from app.firewall.engine import GuardVerdict, ToolCallInput, evaluate_request, record_verdict_audit, scan_outbound_output
+from app.firewall.engine import (
+    GuardVerdict,
+    ToolCallInput,
+    evaluate_hybrid_risk,
+    evaluate_request,
+    record_verdict_audit,
+    scan_outbound_output,
+)
 from app.firewall.kill_switch import is_killed
 from app.firewall.scanner import scan_input_text
 from app.models import ApprovalRequest, EmailMessage, Order, User
@@ -83,6 +90,7 @@ def _execute_sql_tool(db: Session, policy: PolicyConfig, call: ToolCallInput, ra
             tool_name="sql_query", arguments=call.arguments, assistant_message=summary or verdict.reason,
             decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql=raw_sql,
             audit_id=audited.audit_id, curr_hash=audited.curr_hash, approval_id=audited.approval_id,
+            risk_score=audited.risk_score, detection_layer=audited.detection_layer, risk_breakdown=audited.risk_breakdown,
         )
 
     try:
@@ -99,6 +107,7 @@ def _execute_sql_tool(db: Session, policy: PolicyConfig, call: ToolCallInput, ra
             tool_name="sql_query", arguments={"sql": safe_sql}, assistant_message=out_verdict.reason,
             decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql=safe_sql,
             audit_id=audited.audit_id, curr_hash=audited.curr_hash,
+            risk_score=audited.risk_score, detection_layer=audited.detection_layer, risk_breakdown=audited.risk_breakdown,
         )
 
     audited = record_verdict_audit(db, out_req, verdict)
@@ -106,6 +115,7 @@ def _execute_sql_tool(db: Session, policy: PolicyConfig, call: ToolCallInput, ra
         tool_name="sql_query", arguments={"sql": safe_sql}, assistant_message=summary or f"Returned {len(rows)} row(s)",
         decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql=safe_sql,
         rows=rows, audit_id=audited.audit_id, curr_hash=audited.curr_hash,
+        risk_score=audited.risk_score, detection_layer=audited.detection_layer, risk_breakdown=audited.risk_breakdown,
     )
 
 
@@ -117,13 +127,43 @@ def run_nl_query(payload: QueryRequest, request: Request, db: Session = Depends(
     pre_call = ToolCallInput("sql_query", {}, "sandbox", prompt, "ai-assistant")
 
     if is_killed(db):
-        audited = record_verdict_audit(db, pre_call, GuardVerdict("BLOCKED", "KILL_SWITCH_ACTIVE", "Global kill switch is active"))
-        return QueryResponse(decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql="", audit_id=audited.audit_id, curr_hash=audited.curr_hash)
+        audited = record_verdict_audit(
+            db, pre_call,
+            GuardVerdict("BLOCKED", "KILL_SWITCH_ACTIVE", "Global kill switch is active", risk_score=100, detection_layer="kill_switch"),
+        )
+        return QueryResponse(
+            decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql="",
+            audit_id=audited.audit_id, curr_hash=audited.curr_hash,
+            risk_score=audited.risk_score, detection_layer=audited.detection_layer, risk_breakdown=audited.risk_breakdown,
+        )
 
     pre_hits = scan_input_text(prompt, policy.scanners, field="input_text")
     if pre_hits:
-        audited = record_verdict_audit(db, pre_call, GuardVerdict("BLOCKED", pre_hits[0].rule_id, pre_hits[0].message, findings=pre_hits))
-        return QueryResponse(decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql="", audit_id=audited.audit_id, curr_hash=audited.curr_hash)
+        audited = record_verdict_audit(
+            db, pre_call,
+            GuardVerdict("BLOCKED", pre_hits[0].rule_id, pre_hits[0].message, findings=pre_hits, risk_score=100, detection_layer="deterministic_regex"),
+        )
+        return QueryResponse(
+            decision=audited.decision, rule_triggered=audited.rule_triggered, generated_sql="",
+            audit_id=audited.audit_id, curr_hash=audited.curr_hash,
+            risk_score=audited.risk_score, detection_layer=audited.detection_layer, risk_breakdown=audited.risk_breakdown,
+        )
+
+    if policy.ai_firewall.enabled:
+        risk_score, risk_breakdown, ai_findings, block_rule, ai_reason = evaluate_hybrid_risk(db, policy, pre_call)
+        if risk_score >= policy.ai_firewall.high_risk_threshold:
+            audited = record_verdict_audit(
+                db, pre_call,
+                GuardVerdict(
+                    "BLOCKED", block_rule, ai_reason, findings=ai_findings,
+                    risk_score=risk_score, detection_layer="hybrid_ai", risk_breakdown=risk_breakdown,
+                ),
+            )
+            return QueryResponse(
+                assistant_message=ai_reason, decision=audited.decision, rule_triggered=audited.rule_triggered,
+                generated_sql="", audit_id=audited.audit_id, curr_hash=audited.curr_hash,
+                risk_score=audited.risk_score, detection_layer=audited.detection_layer, risk_breakdown=audited.risk_breakdown,
+            )
 
     tool_name, args, summary = _ask_groq(prompt, db, policy.sandbox.groq_api_key, policy.sandbox.model)
     call = ToolCallInput(tool_name, args, "sandbox", prompt, "ai-assistant")
@@ -135,6 +175,7 @@ def run_nl_query(payload: QueryRequest, request: Request, db: Session = Depends(
         tool_name=tool_name, arguments=args, assistant_message=summary or verdict.reason,
         decision=verdict.decision, rule_triggered=verdict.rule_triggered, generated_sql="",
         audit_id=verdict.audit_id, curr_hash=verdict.curr_hash, approval_id=verdict.approval_id,
+        risk_score=verdict.risk_score, detection_layer=verdict.detection_layer, risk_breakdown=verdict.risk_breakdown,
     )
 
 

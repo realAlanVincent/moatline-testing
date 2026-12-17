@@ -57,6 +57,9 @@ class GuardVerdictResponse(BaseModel):
     curr_hash: str | None = None
     approval_id: int | None = None
     latency_ms: float = 0.0
+    risk_score: int = 0
+    detection_layer: str = "deterministic"
+    risk_breakdown: dict[str, Any] = Field(default_factory=dict)
 
 
 class KillSwitchRequest(BaseModel):
@@ -78,6 +81,7 @@ class StatsResponse(BaseModel):
     pending_approvals: int
     block_rate: float
     avg_latency_ms: float
+    avg_risk_score: float = 0.0
 
 
 class AuditLogEntry(_OrmSchema):
@@ -91,6 +95,9 @@ class AuditLogEntry(_OrmSchema):
     request_payload: str
     decision: str
     rule_triggered: str
+    risk_score: int = 0
+    detection_layer: str = "deterministic"
+    risk_breakdown: str = "{}"
     latency_ms: float
     prev_hash: str
     curr_hash: str
@@ -119,6 +126,8 @@ class ApprovalEntry(_OrmSchema):
     request_fingerprint: str = ""
     rule_triggered: str
     reason: str
+    risk_score: int = 0
+    risk_breakdown: str = "{}"
     reviewer_note: str | None
     audit_id: int | None
     created_at: datetime
@@ -141,6 +150,9 @@ class QueryResponse(BaseModel):
     audit_id: int | None = None
     curr_hash: str | None = None
     approval_id: int | None = None
+    risk_score: int = 0
+    detection_layer: str = "deterministic"
+    risk_breakdown: dict[str, Any] = Field(default_factory=dict)
 
 
 class ExecuteApprovalResponse(BaseModel):

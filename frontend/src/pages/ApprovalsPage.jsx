@@ -6,8 +6,8 @@
 import { CheckCircle2, FileCheck2, Play, RefreshCw, XCircle } from "lucide-react";
 import { useState } from "react";
 import { approveRequest, denyRequest, runSandboxApproval } from "../api";
-import { Badge, CopyButton } from "../components/Badge";
-import { formatTime, shortHash, statusTone } from "../utils";
+import { Badge, CopyButton, RiskMeter } from "../components/Badge";
+import { formatTime, riskTone, shortHash, statusTone } from "../utils";
 
 const TABS = ["PENDING", "APPROVED", "DENIED", "CONSUMED", "ALL"];
 
@@ -89,6 +89,7 @@ export default function ApprovalsPage({ approvals, statusFilter, onChangeFilter,
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
                   <strong className="mono">#{item.id}</strong>
                   <Badge tone={statusTone(item.status)}>{item.status}</Badge>
+                  <Badge tone={riskTone(item.risk_score)}>Risk {item.risk_score ?? 0}/100</Badge>
                   <span className="mono muted">{item.protocol} · {item.tool_name}</span>
                   <span className="mono" style={{ color: "var(--amber)", fontSize: "0.82rem" }}>{item.rule_triggered}</span>
                 </div>
@@ -100,6 +101,10 @@ export default function ApprovalsPage({ approvals, statusFilter, onChangeFilter,
                   {item.user_prompt && <div><strong>Prompt:</strong> {item.user_prompt}</div>}
                   {item.reason && <div className="muted">{item.reason}</div>}
                 </div>
+              )}
+
+              {(item.risk_score !== undefined && item.risk_score !== null) && (
+                <RiskMeter score={item.risk_score} breakdown={item.risk_breakdown} />
               )}
 
               {item.generated_sql && (
