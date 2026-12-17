@@ -146,12 +146,14 @@ _BENCHMARK_FILES = (
     "regex_baseline.json",
     "tfidf_ml_baseline.json",
     "transformer_onnx_baseline.json",
+    "mguard_v2_eval.json",
     "mguard_v2_int8_eval.json",
     "mguard_int8_eval.json",
     "hybrid_cascade_benchmark.json",
     "redteam_before_hardening.json",
     "redteam_after_hardening.json",
     "redteam_mguard_hardened.json",
+    "redteam_mguard_v2_hardened.json",
     "pii_comparison.json",
 )
 
@@ -167,24 +169,35 @@ def get_benchmarks() -> dict[str, Any]:
             with open(path, encoding="utf-8") as f:
                 payload[path.stem] = json.load(f)
 
+    v2_eval = payload.get("mguard_v2_eval")
     v2_meta = payload.get("mguard_v2_int8_eval")
     legacy_meta = payload.get("mguard_int8_eval")
-    active_eval = v2_meta or legacy_meta or {}
+    active_eval = v2_eval or v2_meta or legacy_meta or {}
     cascade_meta = payload.get("hybrid_cascade_benchmark", {})
     ml_meta = get_active_ml_metadata()
     active_label = str(ml_meta["model_label"])
-    eval_model_id = active_eval.get("model_id") or ml_meta["model_id"]
+    eval_model_id = (
+        (v2_eval or {}).get("model")
+        or active_eval.get("model_id")
+        or ml_meta["model_id"]
+    )
     default_base = (
-        "jhu-clsp/mmBERT-small (ModernBERT)"
-        if (v2_meta or ml_meta["onnx_available"])
+        "jhu-clsp/mmBERT-small"
+        if (v2_eval or v2_meta or ml_meta["onnx_available"])
         else "Historical INT8 benchmark / TF-IDF runtime"
     )
     payload["provenance"] = {
         "active_runtime_model": active_label,
         "onnx_available": bool(ml_meta["onnx_available"]),
         "model_id": eval_model_id,
-        "base_model": active_eval.get("base_model", default_base),
-        "quantization": active_eval.get("quantization", "FP32 -> Dynamic INT8 QInt8"),
+        "base_model": active_eval.get("backbone", active_eval.get("base_model", default_base)),
+        "architecture": "ModernBERT" if (v2_eval or ml_meta["onnx_available"]) else None,
+        "context_length": active_eval.get("max_length", ml_meta.get("max_length", 2048)),
+        "languages": 1833 if (v2_eval or ml_meta["onnx_available"]) else None,
+        "quantization": active_eval.get(
+            "quantization",
+            "FP16 embeddings + FP32 compute (lossless ONNX)" if ml_meta["onnx_available"] else "FP32 -> Dynamic INT8 QInt8",
+        ),
         "inference_runtime": "ONNX Runtime CPUExecutionProvider",
         "model_size_mb": active_eval.get("model_size_mb"),
         "dataset": cascade_meta.get("dataset", active_eval.get("dataset", "deepset/prompt-injections")),

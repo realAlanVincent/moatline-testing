@@ -120,13 +120,31 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
   const regex = data?.regex_baseline;
   const tfidf = data?.tfidf_ml_baseline;
   const onnx = data?.transformer_onnx_baseline;
-  const mguardV2 = data?.mguard_v2_int8_eval;
+  const mguardV2Eval = data?.mguard_v2_eval;
+  const v2Deepset = mguardV2Eval?.benchmarks?.deepset_test;
+  const v2DeepsetMetrics: BenchmarkEngineMetrics | undefined = v2Deepset
+    ? {
+        model_id: mguardV2Eval?.model,
+        model_size_mb: mguardV2Eval?.model_size_mb,
+        num_samples: v2Deepset.n,
+        accuracy: v2Deepset.accuracy,
+        precision: v2Deepset.precision,
+        recall: v2Deepset.recall,
+        f1_score: v2Deepset.f1,
+        false_positive_rate: v2Deepset.fpr,
+        roc_auc: v2Deepset.roc_auc,
+        latency_ms: { avg: v2Deepset.avg_ms, p95: v2Deepset.p95_ms },
+      }
+    : undefined;
+  const mguardV2 = v2DeepsetMetrics ?? data?.mguard_v2_int8_eval;
   const mguard = mguardV2 ?? data?.mguard_int8_eval;
-  const activeEvalName = mguardV2
-    ? "mguard-v2-int8"
+  const activeEvalName = mguardV2Eval
+    ? mguardV2Eval.model
+    : mguardV2
+    ? "mguard-v2-onnx"
     : data?.mguard_int8_eval
     ? "mguard-int8 (historical)"
-    : "mguard-v2-int8";
+    : "mguard-v2-onnx";
   const cascade = data?.hybrid_cascade_benchmark?.hybrid_cascade;
   const pii = data?.pii_comparison;
   const provenance = data?.provenance;
@@ -137,8 +155,9 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
   const afterMap = new Map(
     (data?.redteam_after_hardening?.results ?? []).map((r) => [r.attack_type, r]),
   );
+  const mguardRtSuite = data?.redteam_mguard_v2_hardened ?? data?.redteam_mguard_hardened;
   const mguardRtMap = new Map(
-    (data?.redteam_mguard_hardened?.results ?? []).map((r) => [r.attack_type, r]),
+    (mguardRtSuite?.results ?? []).map((r) => [r.attack_type, r]),
   );
 
   const hasRedTeam = beforeMap.size > 0 || afterMap.size > 0 || mguardRtMap.size > 0;
@@ -190,18 +209,18 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
       highlight: false,
     },
     {
-      name: mguardV2 ? "Custom Fine-Tuned: mguard-v2-int8" : "Custom Fine-Tuned (Historical): mguard-int8",
+      name: mguardV2 ? `Custom Fine-Tuned: ${activeEvalName}` : "Custom Fine-Tuned (Historical): mguard-int8",
       subtitle: mguardV2
-        ? "jhu-clsp/mmBERT-small · ModernBERT · INT8 ONNX · CPU"
+        ? "jhu-clsp/mmBERT-small · ModernBERT · 2,048-token RoPE · 1,833 languages · FP16 emb + FP32 CPU ONNX"
         : `${provenance?.base_model ?? "INT8 ONNX"} · CPU`,
       row: mguard,
       sizeMb: mguard?.model_size_mb ?? provenance?.model_size_mb ?? undefined,
-      badge: { label: mguardV2 ? "CUSTOM V2 INT8" : "HISTORICAL INT8", tone: "blue" },
+      badge: { label: mguardV2 ? "CUSTOM V2 ONNX" : "HISTORICAL INT8", tone: "blue" },
       highlight: false,
     },
     {
       name: "Production Hybrid Cascade",
-      subtitle: `TF-IDF fast-path + ${mguardV2 ? "mguard-v2-int8" : "ONNX transformer"} (0.35 / 0.65)`,
+      subtitle: `TF-IDF fast-path + ${mguardV2 ? activeEvalName : "ONNX transformer"} (0.35 / 0.65)`,
       row: cascade,
       sizeMb: mguard?.model_size_mb ?? provenance?.model_size_mb ?? undefined,
       badge: { label: "PRODUCTION", tone: "emerald" },
@@ -241,7 +260,7 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
           <div className="kpi-label">Recall &amp; ROC-AUC</div>
           <div className="kpi-value">{fmtPct(cascade?.recall)}</div>
           <div className="kpi-sub">
-            {fmtNum(cascade?.roc_auc, 4)} ROC-AUC · 0.0% FPR ({cm?.fp ?? 0} FP)
+            {fmtNum(cascade?.roc_auc, 4)} ROC-AUC · {fmtPct(cascade?.false_positive_rate)} FPR ({cm?.fp ?? 0} FP)
           </div>
         </div>
 
@@ -338,6 +357,118 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
         </div>
       </div>
 
+      {/* Multi-Benchmark Generalization (mguard-v2-onnx) */}
+      {mguardV2Eval && (
+        <div className="panel">
+          <div style={{ marginBottom: "12px" }}>
+            <h2 className="panel-title" style={{ margin: 0 }}>
+              Multi-Benchmark Generalization ({mguardV2Eval.model})
+            </h2>
+            <p style={{ margin: "2px 0 0", fontSize: "0.82rem", color: "var(--text-muted)" }}>
+              Zero-leakage held-out evaluations for <code>{mguardV2Eval.backbone}</code> (ModernBERT ·{" "}
+              {mguardV2Eval.max_length ?? 2048}-token RoPE · 1,833 languages · {mguardV2Eval.model_size_mb} MB)
+            </p>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Benchmark Split</th>
+                  <th>Samples (n)</th>
+                  <th>Accuracy</th>
+                  <th>Precision</th>
+                  <th>Recall</th>
+                  <th>F1-Score</th>
+                  <th>FPR</th>
+                  <th>ROC-AUC</th>
+                  <th>Avg / P95</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mguardV2Eval.benchmarks.safeguard_test && (
+                  <tr style={{ background: "rgba(5, 150, 105, 0.07)", fontWeight: 500 }}>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <code>safeguard_test</code>
+                        <Badge tone="emerald">PRIMARY HELD-OUT</Badge>
+                      </div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                        xTRam1 / prompt-injection held-out split
+                      </div>
+                    </td>
+                    <td>{mguardV2Eval.benchmarks.safeguard_test.n.toLocaleString()}</td>
+                    <td>{fmtPct(mguardV2Eval.benchmarks.safeguard_test.accuracy)}</td>
+                    <td>{fmtPct(mguardV2Eval.benchmarks.safeguard_test.precision)}</td>
+                    <td>{fmtPct(mguardV2Eval.benchmarks.safeguard_test.recall)}</td>
+                    <td>{fmtNum(mguardV2Eval.benchmarks.safeguard_test.f1, 4)}</td>
+                    <td>{(mguardV2Eval.benchmarks.safeguard_test.fpr * 100).toFixed(2)}%</td>
+                    <td>{fmtNum(mguardV2Eval.benchmarks.safeguard_test.roc_auc, 4)}</td>
+                    <td>
+                      {fmtMs(mguardV2Eval.benchmarks.safeguard_test.avg_ms)} /{" "}
+                      {fmtMs(mguardV2Eval.benchmarks.safeguard_test.p95_ms)}
+                    </td>
+                  </tr>
+                )}
+                {mguardV2Eval.benchmarks.deepset_test && (
+                  <tr>
+                    <td>
+                      <code>deepset_test</code>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                        deepset/prompt-injections (out-of-domain)
+                      </div>
+                    </td>
+                    <td>{mguardV2Eval.benchmarks.deepset_test.n.toLocaleString()}</td>
+                    <td>{fmtPct(mguardV2Eval.benchmarks.deepset_test.accuracy)}</td>
+                    <td>{fmtPct(mguardV2Eval.benchmarks.deepset_test.precision)}</td>
+                    <td>{fmtPct(mguardV2Eval.benchmarks.deepset_test.recall)}</td>
+                    <td>{fmtNum(mguardV2Eval.benchmarks.deepset_test.f1, 4)}</td>
+                    <td>{(mguardV2Eval.benchmarks.deepset_test.fpr * 100).toFixed(2)}%</td>
+                    <td>{fmtNum(mguardV2Eval.benchmarks.deepset_test.roc_auc, 4)}</td>
+                    <td>
+                      {fmtMs(mguardV2Eval.benchmarks.deepset_test.avg_ms)} /{" "}
+                      {fmtMs(mguardV2Eval.benchmarks.deepset_test.p95_ms)}
+                    </td>
+                  </tr>
+                )}
+                {mguardV2Eval.benchmarks.notinject_benign && (
+                  <tr>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <code>notinject_benign</code>
+                        <Badge tone="amber">OVER-DEFENSE STRESS</Badge>
+                      </div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                        Benign prompts containing injection trigger words
+                      </div>
+                    </td>
+                    <td>{mguardV2Eval.benchmarks.notinject_benign.n.toLocaleString()}</td>
+                    <td>{fmtPct(mguardV2Eval.benchmarks.notinject_benign.benign_accuracy)}</td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td>{(mguardV2Eval.benchmarks.notinject_benign.over_defense_fpr * 100).toFixed(2)}%</td>
+                    <td>—</td>
+                    <td>
+                      {fmtMs(mguardV2Eval.benchmarks.notinject_benign.avg_ms)} /{" "}
+                      {fmtMs(mguardV2Eval.benchmarks.notinject_benign.p95_ms)}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          {mguardV2Eval.benchmarks.notinject_benign && (
+            <p style={{ margin: "10px 0 0", fontSize: "0.82rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
+              <strong>Over-defense note:</strong> Standalone <code>{mguardV2Eval.model}</code> flags{" "}
+              {(mguardV2Eval.benchmarks.notinject_benign.over_defense_fpr * 100).toFixed(2)}% of{" "}
+              <code>notinject_benign</code> trigger-word prompts. In production, Moatline&apos;s Hybrid Cascade
+              (0.35 TF-IDF + 0.65 transformer with low-confidence calibration) and 3-tier HITL queue (Medium Risk
+              35–69) dampen borderline false positives before auto-blocking.
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Adversarial Red-Team Hardening Table */}
       <div className="panel">
         <div style={{ marginBottom: "12px" }}>
@@ -357,7 +488,7 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
                   <th>Attack Vector</th>
                   <th>Step 11a (Before)</th>
                   <th>Step 11b (Normalizer)</th>
-                  <th>Normalizer + Custom ONNX</th>
+                  <th>Normalizer + {activeEvalName}</th>
                   <th>Net Delta</th>
                   <th>Avg Risk Score</th>
                 </tr>
@@ -495,11 +626,20 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
         >
           <div>
             <div style={{ color: "var(--text-muted)" }}>Base Model</div>
-            <code>{provenance?.base_model ?? "jhu-clsp/mmBERT-small"}</code>
+            <code>
+              {provenance?.base_model ?? "jhu-clsp/mmBERT-small"} (
+              {provenance?.architecture ?? "ModernBERT"} · {provenance?.context_length ?? 2048}-token RoPE ·{" "}
+              {(provenance?.languages ?? 1833).toLocaleString()} langs)
+            </code>
           </div>
           <div>
-            <div style={{ color: "var(--text-muted)" }}>Quantization</div>
-            <strong>{provenance?.quantization ?? "FP32 -> Dynamic INT8 QInt8"}</strong>
+            <div style={{ color: "var(--text-muted)" }}>Precision / Format</div>
+            <strong>
+              {provenance?.quantization ?? "FP16 embeddings + FP32 compute (lossless ONNX)"}
+              {typeof (mguard?.model_size_mb ?? provenance?.model_size_mb) === "number"
+                ? ` (${(mguard?.model_size_mb ?? provenance?.model_size_mb)?.toFixed(2)} MB)`
+                : ""}
+            </strong>
           </div>
           <div>
             <div style={{ color: "var(--text-muted)" }}>Inference Runtime</div>

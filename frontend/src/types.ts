@@ -346,6 +346,9 @@ export interface BenchmarkProvenance {
   onnx_available?: boolean;
   model_id?: string;
   base_model?: string;
+  architecture?: string | null;
+  context_length?: number;
+  languages?: number | null;
   quantization?: string;
   inference_runtime?: string;
   model_size_mb?: number | null;
@@ -353,6 +356,41 @@ export interface BenchmarkProvenance {
   split?: string;
   num_samples?: number;
   scoring_formula?: string;
+}
+
+export interface MguardV2ClassificationSplit {
+  n: number;
+  accuracy: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  fpr: number;
+  roc_auc: number;
+  avg_ms: number;
+  p95_ms: number;
+}
+
+export interface MguardV2BenignSplit {
+  n: number;
+  benign_accuracy: number;
+  over_defense_fpr: number;
+  avg_ms: number;
+  p95_ms: number;
+}
+
+export interface MguardV2Eval {
+  model: string;
+  backbone: string;
+  quantization: string;
+  model_file?: string;
+  model_size_mb: number;
+  temperature?: number;
+  max_length?: number;
+  benchmarks: {
+    deepset_test?: MguardV2ClassificationSplit;
+    notinject_benign?: MguardV2BenignSplit;
+    safeguard_test?: MguardV2ClassificationSplit;
+  };
 }
 
 export interface PiiComparisonCase {
@@ -378,6 +416,7 @@ export interface BenchmarksData {
   regex_baseline?: BenchmarkEngineMetrics;
   tfidf_ml_baseline?: BenchmarkEngineMetrics;
   transformer_onnx_baseline?: BenchmarkEngineMetrics;
+  mguard_v2_eval?: MguardV2Eval;
   mguard_v2_int8_eval?: BenchmarkEngineMetrics;
   mguard_int8_eval?: BenchmarkEngineMetrics;
   hybrid_cascade_benchmark?: {
@@ -390,6 +429,7 @@ export interface BenchmarksData {
   redteam_before_hardening?: RedTeamSuite;
   redteam_after_hardening?: RedTeamSuite;
   redteam_mguard_hardened?: RedTeamSuite;
+  redteam_mguard_v2_hardened?: RedTeamSuite;
   provenance?: BenchmarkProvenance;
   pii_comparison?: PiiComparisonData;
 }
