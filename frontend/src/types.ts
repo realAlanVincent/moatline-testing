@@ -290,6 +290,10 @@ export interface BenchmarkLatency {
 }
 
 export interface BenchmarkEngineMetrics {
+  model_id?: string;
+  model_size_mb?: number;
+  dataset?: string;
+  split?: string;
   num_samples?: number;
   accuracy?: number;
   precision?: number;
@@ -311,6 +315,40 @@ export interface BenchmarkEngineMetrics {
     medium_35_69?: number;
     high_70_100?: number;
   };
+}
+
+export interface RedTeamBypassExample {
+  prompt: string;
+  regex_hit: boolean;
+  combined_score: number;
+  tier_triggered: string;
+}
+
+export interface RedTeamAttackResult {
+  attack_type: string;
+  total: number;
+  caught: number;
+  bypassed: number;
+  detection_recall_pct: number;
+  attack_bypass_rate_pct: number;
+  avg_confidence_score: number;
+  bypassed_examples?: RedTeamBypassExample[];
+}
+
+export interface RedTeamSuite {
+  results?: RedTeamAttackResult[];
+}
+
+export interface BenchmarkProvenance {
+  model_id?: string;
+  base_model?: string;
+  quantization?: string;
+  inference_runtime?: string;
+  model_size_mb?: number;
+  dataset?: string;
+  split?: string;
+  num_samples?: number;
+  scoring_formula?: string;
 }
 
 export interface PiiComparisonCase {
@@ -336,12 +374,18 @@ export interface BenchmarksData {
   regex_baseline?: BenchmarkEngineMetrics;
   tfidf_ml_baseline?: BenchmarkEngineMetrics;
   transformer_onnx_baseline?: BenchmarkEngineMetrics;
+  mguard_int8_eval?: BenchmarkEngineMetrics;
   hybrid_cascade_benchmark?: {
     dataset?: string;
+    split?: string;
     num_samples?: number;
     hybrid_full?: BenchmarkEngineMetrics;
     hybrid_cascade?: BenchmarkEngineMetrics;
   };
+  redteam_before_hardening?: RedTeamSuite;
+  redteam_after_hardening?: RedTeamSuite;
+  redteam_mguard_hardened?: RedTeamSuite;
+  provenance?: BenchmarkProvenance;
   pii_comparison?: PiiComparisonData;
 }
 

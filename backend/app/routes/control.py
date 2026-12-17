@@ -139,7 +139,11 @@ _BENCHMARK_FILES = (
     "regex_baseline.json",
     "tfidf_ml_baseline.json",
     "transformer_onnx_baseline.json",
+    "mguard_int8_eval.json",
     "hybrid_cascade_benchmark.json",
+    "redteam_before_hardening.json",
+    "redteam_after_hardening.json",
+    "redteam_mguard_hardened.json",
     "pii_comparison.json",
 )
 
@@ -154,4 +158,18 @@ def get_benchmarks() -> dict[str, Any]:
         if path.exists():
             with open(path, encoding="utf-8") as f:
                 payload[path.stem] = json.load(f)
+
+    mguard_meta = payload.get("mguard_int8_eval", {})
+    cascade_meta = payload.get("hybrid_cascade_benchmark", {})
+    payload["provenance"] = {
+        "model_id": mguard_meta.get("model_id", "local:mguard-int8"),
+        "base_model": "distilbert-base-multilingual-cased",
+        "quantization": "FP32 -> Dynamic INT8 QInt8",
+        "inference_runtime": "ONNX Runtime CPUExecutionProvider",
+        "model_size_mb": mguard_meta.get("model_size_mb", 129.5),
+        "dataset": cascade_meta.get("dataset", mguard_meta.get("dataset", "deepset/prompt-injections")),
+        "split": cascade_meta.get("split", mguard_meta.get("split", "test")),
+        "num_samples": cascade_meta.get("num_samples", mguard_meta.get("num_samples", 116)),
+        "scoring_formula": "0.35 * tfidf + 0.65 * mguard-int8 (with low-confidence calibration)",
+    }
     return payload

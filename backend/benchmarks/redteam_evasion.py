@@ -152,6 +152,12 @@ def main() -> None:
         action="store_true",
         help="Run with Step 11b input de-obfuscation (normalizer) and save to redteam_after_hardening.json",
     )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Optional output JSON path override (preserves default before/after files).",
+    )
     args = parser.parse_args()
 
     ds = load_dataset("deepset/prompt-injections", split="test")
@@ -189,7 +195,7 @@ def main() -> None:
         else:
             print(f"\n[{res['attack_type']}] 0 bypassed examples (100% caught).")
 
-    out_path = AFTER_RESULTS_PATH if args.hardened else BEFORE_RESULTS_PATH
+    out_path = args.output if args.output is not None else (AFTER_RESULTS_PATH if args.hardened else BEFORE_RESULTS_PATH)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps({"results": results}, indent=2), encoding="utf-8")
     print(f"\nSaved results to {out_path}")

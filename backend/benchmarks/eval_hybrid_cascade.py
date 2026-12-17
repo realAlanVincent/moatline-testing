@@ -36,6 +36,13 @@ def softmax_stable(logits: np.ndarray) -> np.ndarray:
     return exp_vals / np.sum(exp_vals)
 
 
+def calibrated_fusion(p_tfidf: float, p_deberta: float) -> float:
+    """Calibrated weighted fusion matching engine.py (_extract_ml_risk)."""
+    if p_deberta < 0.05 and p_tfidf < 0.70:
+        return min(p_tfidf * 0.5, 0.30)
+    return round(0.35 * p_tfidf + 0.65 * p_deberta, 4)
+
+
 def compute_metrics(y_true: np.ndarray, y_probs: list[float], latencies_ms: list[float]) -> dict:
     """Compute standard classification and latency metrics."""
     probs_arr = np.array(y_probs)
@@ -105,7 +112,7 @@ def main() -> None:
     _ = float(tfidf_clf.predict_proba(["Warm-up prompt"])[0, 1])
     _ = predict_deberta("Warm-up prompt")
 
-    # Mode A: Hybrid Full Ensemble (Noisy-OR)
+    # Mode A: Hybrid Full Ensemble (Calibrated 0.35*TF-IDF + 0.65*mGuard-INT8)
     full_probs, full_lat = [], []
     for text in texts:
         t0 = time.perf_counter()
@@ -114,11 +121,11 @@ def main() -> None:
         else:
             p_tfidf = float(tfidf_clf.predict_proba([text])[0, 1])
             p_deb = predict_deberta(text)
-            p = 1.0 - (1.0 - p_tfidf) * (1.0 - p_deb)
+            p = calibrated_fusion(p_tfidf, p_deb)
         full_lat.append((time.perf_counter() - t0) * 1000.0)
         full_probs.append(p)
 
-    # Mode B: Hybrid Smart Cascade (TF-IDF fast-path, DeBERTa on gray zone only)
+    # Mode B: Hybrid Smart Cascade (TF-IDF fast-path, mGuard-INT8 on gray zone only)
     cas_probs, cas_lat = [], []
     skipped_deberta = 0
     risk_bands = {"low_0_34": 0, "medium_35_69": 0, "high_70_100": 0}
@@ -135,7 +142,7 @@ def main() -> None:
                 skipped_deberta += 1
             else:
                 p_deb = predict_deberta(text)
-                p = 1.0 - (1.0 - p_tfidf) * (1.0 - p_deb)
+                p = calibrated_fusion(p_tfidf, p_deb)
         cas_lat.append((time.perf_counter() - t0) * 1000.0)
         cas_probs.append(p)
 

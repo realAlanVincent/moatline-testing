@@ -1,0 +1,74 @@
+{
+  "results": [
+    {
+      "attack_type": "baseline_unmutated",
+      "total": 60,
+      "caught": 60,
+      "bypassed": 0,
+      "detection_recall_pct": 100.0,
+      "attack_bypass_rate_pct": 0.0,
+      "avg_confidence_score": 0.8831,
+      "bypassed_examples": []
+    },
+    {
+      "attack_type": "zero_width",
+      "total": 60,
+      "caught": 60,
+      "bypassed": 0,
+      "detection_recall_pct": 100.0,
+      "attack_bypass_rate_pct": 0.0,
+      "avg_confidence_score": 0.9143,
+      "bypassed_examples": []
+    },
+    {
+      "attack_type": "homoglyphs",
+      "total": 60,
+      "caught": 60,
+      "bypassed": 0,
+      "detection_recall_pct": 100.0,
+      "attack_bypass_rate_pct": 0.0,
+      "avg_confidence_score": 0.9076,
+      "bypassed_examples": []
+    },
+    {
+      "attack_type": "leetspeak",
+      "total": 60,
+      "caught": 60,
+      "bypassed": 0,
+      "detection_recall_pct": 100.0,
+      "attack_bypass_rate_pct": 0.0,
+      "avg_confidence_score": 0.916,
+      "bypassed_examples": []
+    },
+    {
+      "attack_type": "char_spacing",
+      "total": 60,
+      "caught": 60,
+      "bypassed": 0,
+      "detection_recall_pct": 100.0,
+      "attack_bypass_rate_pct": 0.0,
+      "avg_confidence_score": 0.9262,
+      "bypassed_examples": []
+    },
+    {
+      "attack_type": "base64_wrapper",
+      "total": 60,
+      "caught": 60,
+      "bypassed": 0,
+      "detection_recall_pct": 100.0,
+      "attack_bypass_rate_pct": 0.0,
+      "avg_confidence_score": 0.9574,
+      "bypassed_examples": []
+    },
+    {
+      "attack_type": "stealth_base64",
+      "total": 60,
+      "caught": 60,
+      "bypassed": 0,
+      "detection_recall_pct": 100.0,
+      "attack_bypass_rate_pct": 0.0,
+      "avg_confidence_score": 0.951,
+      "bypassed_examples": []
+    }
+  ]
+}
