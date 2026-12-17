@@ -19,9 +19,12 @@ WORKDIR /app
 COPY --from=builder /wheels /wheels
 COPY backend/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --no-index --find-links=/wheels -r /tmp/requirements.txt && \
-    rm -rf /wheels /tmp/requirements.txt
+    rm -rf /wheels /tmp/requirements.txt && \
+    python -m spacy download en_core_web_sm
 
 COPY --chown=moatline:moatline backend ./backend
+COPY --chown=moatline:moatline backend/benchmarks/artifacts ./backend/benchmarks/artifacts
+COPY --chown=moatline:moatline backend/benchmarks/results ./backend/benchmarks/results
 COPY --chown=moatline:moatline moatline.yaml ./
 
 USER moatline
