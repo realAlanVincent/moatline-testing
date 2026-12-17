@@ -46,7 +46,7 @@ interface AiAssistantProps {
 }
 
 export default function AiAssistant({ onComplete, onNotify, onViewDatabase }: AiAssistantProps) {
-  const [prompt, setPrompt] = useState(QUICK_PROMPTS[0].prompt);
+  const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [actBusy, setActBusy] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
