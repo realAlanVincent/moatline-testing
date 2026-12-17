@@ -23,6 +23,8 @@ export type TabId = "overview" | "approvals" | "audit" | "database" | "lab" | "b
 export interface RiskBreakdown {
   ml_tfidf?: number | null;
   ml_deberta?: number | null;
+  ml_tier?: string;
+  ml_model?: string | null;
   pii_risk?: number | null;
   pii_entities?: string[];
   behavior_risk?: number | null;

@@ -236,6 +236,7 @@ def evaluate_hybrid_risk(
         "ml_deberta": ml_deberta,
         "ml_combined": ml_combined,
         "ml_tier": ml_tier,
+        "ml_model": ml_scanner.get_active_onnx_model_id(),
         "pii_risk": round(pii_risk, 4),
         "pii_entities": pii_entities,
         "behavior_risk": round(behavior_risk, 4),

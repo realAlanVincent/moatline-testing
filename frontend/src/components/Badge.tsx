@@ -110,6 +110,12 @@ export function RiskMeter({ score = 0, breakdown = null, compact = false }: Risk
   const hasBreakdown = Object.keys(bd).length > 0;
   const pct = (val: unknown) => `${Math.round(Math.max(0, Math.min(1, Number(val ?? 0))) * 100)}%`;
   const hasDeberta = bd.ml_deberta !== null && bd.ml_deberta !== undefined;
+  const mlModelLabel =
+    bd.ml_tier === "groq_prompt_guard"
+      ? "Prompt Guard"
+      : typeof bd.ml_model === "string" && bd.ml_model.startsWith("local:")
+        ? "mGuard INT8"
+        : "DeBERTa";
   const piiEntities = Array.isArray(bd.pii_entities) ? bd.pii_entities : [];
   const recentBlocks = Number(bd.recent_blocks ?? 0);
 
@@ -126,7 +132,7 @@ export function RiskMeter({ score = 0, breakdown = null, compact = false }: Risk
         <div className="risk-pills">
           <span className="risk-pill">TF-IDF: {pct(bd.ml_tfidf)}</span>
           <span className="risk-pill">
-            DeBERTa: {hasDeberta ? pct(bd.ml_deberta) : "Skipped (fast-path)"}
+            {mlModelLabel}: {hasDeberta ? pct(bd.ml_deberta) : "Skipped (fast-path)"}
           </span>
           <span className="risk-pill">
             PII NER: {pct(bd.pii_risk)}
