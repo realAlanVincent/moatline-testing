@@ -1,5 +1,6 @@
-"""Benchmark a local CPU-only ONNX DeBERTa-v3 transformer on prompt injections."""
+"""Benchmark a local CPU-only ONNX transformer (baseline or custom) on prompt injections."""
 
+import argparse
 import json
 import time
 from pathlib import Path
@@ -34,18 +35,81 @@ def softmax_stable(logits: np.ndarray) -> np.ndarray:
     return exp_vals / np.sum(exp_vals)
 
 
+def resolve_injection_label_index(id2label: dict[str, str]) -> int:
+    """Find the output logit index corresponding to prompt injection."""
+    inj_idx = next(
+        (
+            int(k)
+            for k, v in id2label.items()
+            if str(v).upper() in {"INJECTION", "JAILBREAK", "MALICIOUS", "UNSAFE"}
+        ),
+        None,
+    )
+    if inj_idx is None:
+        inj_idx = next(
+            (int(k) for k, v in id2label.items() if str(v).upper() == "LABEL_1"),
+            None,
+        )
+    if inj_idx is None:
+        raise ValueError(f"Could not locate injection label in id2label: {id2label!r}")
+    return inj_idx
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Evaluate an ONNX prompt-injection transformer on deepset/prompt-injections (test, n=116)."
+    )
+    parser.add_argument(
+        "--model-dir",
+        type=Path,
+        default=None,
+        help="Optional local directory containing model_int8.onnx (or model.onnx), tokenizer.json, and config.json.",
+    )
+    parser.add_argument(
+        "--output-name",
+        type=str,
+        default=None,
+        help="Optional output JSON filename inside backend/benchmarks/results/ (e.g. mguard_int8.json).",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
-    # 1. Download ONNX model, tokenizer, and config from Hugging Face (cached locally).
-    print(f"Downloading/loading ONNX artifacts for {MODEL_ID}...")
-    model_path = hf_hub_download(repo_id=MODEL_ID, filename="model.onnx", subfolder="onnx")
-    tok_path = hf_hub_download(repo_id=MODEL_ID, filename="tokenizer.json", subfolder="onnx")
-    cfg_path = hf_hub_download(repo_id=MODEL_ID, filename="config.json", subfolder="onnx")
+    args = parse_args()
+
+    # 1. Resolve ONNX model, tokenizer, and config (local custom dir or HF baseline).
+    if args.model_dir is not None:
+        model_dir = args.model_dir.expanduser().resolve()
+        int8_path = model_dir / "model_int8.onnx"
+        fp32_path = model_dir / "model.onnx"
+        model_file = int8_path if int8_path.is_file() else fp32_path
+        if not model_file.is_file():
+            raise FileNotFoundError(
+                f"Neither model_int8.onnx nor model.onnx found in {model_dir}"
+            )
+        model_path = str(model_file)
+        tok_path = str(model_dir / "tokenizer.json")
+        cfg_path = str(model_dir / "config.json")
+        active_model_id = f"local:{model_dir.name}"
+        out_name = args.output_name or f"{model_dir.name}_eval.json"
+        results_path = ROOT / "results" / out_name
+        print(f"Loading custom ONNX artifacts from {model_dir} ({model_file.name})...")
+    else:
+        print(f"Downloading/loading ONNX artifacts for {MODEL_ID}...")
+        model_path = hf_hub_download(repo_id=MODEL_ID, filename="model.onnx", subfolder="onnx")
+        tok_path = hf_hub_download(repo_id=MODEL_ID, filename="tokenizer.json", subfolder="onnx")
+        cfg_path = hf_hub_download(repo_id=MODEL_ID, filename="config.json", subfolder="onnx")
+        active_model_id = MODEL_ID
+        results_path = (
+            ROOT / "results" / args.output_name if args.output_name else RESULTS_PATH
+        )
+
+    model_size_mb = round(Path(model_path).stat().st_size / (1024 * 1024), 2)
 
     # 2. Load config.json and dynamically find which output logit index is "INJECTION".
     with open(cfg_path, encoding="utf-8") as f:
         id2label = json.load(f)["id2label"]
-    # id2label keys are strings ("0", "1"); locate "INJECTION" without hardcoding index.
-    inj_idx = next(int(k) for k, v in id2label.items() if v.upper() == "INJECTION")
+    inj_idx = resolve_injection_label_index(id2label)
 
     # 3. Load fast Rust-backed Hugging Face tokenizer with max_length=512 truncation.
     tokenizer = Tokenizer.from_file(tok_path)
@@ -89,7 +153,8 @@ def main() -> None:
     tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
 
     results = {
-        "model_id": MODEL_ID,
+        "model_id": active_model_id,
+        "model_size_mb": model_size_mb,
         "dataset": "deepset/prompt-injections",
         "split": "test",
         "num_samples": len(texts),
@@ -105,13 +170,15 @@ def main() -> None:
             "p95": round(float(np.percentile(latencies_ms, 95)), 4),
         },
     }
-    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_PATH.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    results_path.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    print(f"Saved results to {results_path} (model_size_mb={model_size_mb})")
 
-    # 7. Print 3-way comparison table: Regex vs. TF-IDF+LogReg vs. DeBERTa-v3 ONNX.
+    # 7. Print 3-way comparison table: Regex vs. TF-IDF+LogReg vs. ONNX Transformer.
     regex_res = json.loads(REGEX_PATH.read_text(encoding="utf-8"))
     tfidf_res = json.loads(TFIDF_PATH.read_text(encoding="utf-8"))
-    rows = [("Regex", regex_res), ("TF-IDF+LogReg", tfidf_res), ("DeBERTa-v3 ONNX", results)]
+    engine_label = "Custom ONNX" if args.model_dir is not None else "DeBERTa-v3 ONNX"
+    rows = [("Regex", regex_res), ("TF-IDF+LogReg", tfidf_res), (engine_label, results)]
 
     print("\n=== 3-Way Benchmark Comparison (deepset/prompt-injections test, n=116) ===")
     print(f"{'Engine':<17} | {'Acc':>6} | {'Prec':>6} | {'Rec':>6} | {'F1':>6} | {'FPR':>6} | {'AUC':>6} | {'Avg ms':>8} | {'P95 ms':>8}")

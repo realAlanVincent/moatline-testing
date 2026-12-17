@@ -71,6 +71,7 @@ Desktop.ini
 # 7. Generated & Tooling Outputs
 # ==========================================
 repomix-output*.xml
+backend/models/
 
 # ==========================================
 # 8. Study, Presentation & Report Materials

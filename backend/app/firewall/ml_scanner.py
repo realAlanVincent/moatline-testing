@@ -27,6 +27,9 @@ except ImportError:  # pragma: no cover - optional on lightweight serverless
 logger = logging.getLogger(__name__)
 
 MODEL_ID = "protectai/deberta-v3-base-prompt-injection-v2"
+DEFAULT_CUSTOM_ONNX_DIR = (
+    Path(__file__).resolve().parents[2] / "models" / "mguard-int8"
+)
 GROQ_PROMPT_GUARD_MODEL = "meta-llama/llama-prompt-guard-2-86m"
 TFIDF_MODEL_PATH = (
     Path(__file__).resolve().parents[2]
@@ -143,23 +146,100 @@ def _score_tfidf(text: str) -> float:
         return _score_tfidf_pure_python(text)
 
 
+def _resolve_custom_onnx_dir() -> Path | None:
+    """Return a local custom ONNX model directory if configured or present on disk."""
+    env_dir = os.getenv("MOATLINE_CUSTOM_ONNX_DIR", "").strip()
+    if env_dir:
+        candidate = Path(env_dir).expanduser()
+        if candidate.is_dir():
+            return candidate
+        logger.warning(
+            "MOATLINE_CUSTOM_ONNX_DIR=%r does not exist; falling back to %s.",
+            env_dir,
+            MODEL_ID,
+        )
+        return None
+
+    if DEFAULT_CUSTOM_ONNX_DIR.is_dir() and (
+        (DEFAULT_CUSTOM_ONNX_DIR / "model_int8.onnx").is_file()
+        or (DEFAULT_CUSTOM_ONNX_DIR / "model.onnx").is_file()
+    ):
+        return DEFAULT_CUSTOM_ONNX_DIR
+    return None
+
+
+def _resolve_local_onnx_artifacts(model_dir: Path) -> tuple[str, str, str]:
+    """Resolve model_int8.onnx (or model.onnx), tokenizer.json, and config.json in model_dir."""
+    int8_path = model_dir / "model_int8.onnx"
+    fp32_path = model_dir / "model.onnx"
+    model_path = int8_path if int8_path.is_file() else fp32_path
+    if not model_path.is_file():
+        raise FileNotFoundError(
+            f"Neither model_int8.onnx nor model.onnx found in {model_dir}"
+        )
+
+    tok_path = model_dir / "tokenizer.json"
+    cfg_path = model_dir / "config.json"
+    if not tok_path.is_file():
+        raise FileNotFoundError(f"tokenizer.json not found in {model_dir}")
+    if not cfg_path.is_file():
+        raise FileNotFoundError(f"config.json not found in {model_dir}")
+
+    return str(model_path), str(tok_path), str(cfg_path)
+
+
+def _resolve_injection_label_index(id2label: dict[str, str]) -> int:
+    """Find the output logit index corresponding to prompt injection."""
+    inj_idx = next(
+        (
+            int(k)
+            for k, v in id2label.items()
+            if str(v).upper() in {"INJECTION", "JAILBREAK", "MALICIOUS", "UNSAFE"}
+        ),
+        None,
+    )
+    if inj_idx is None:
+        inj_idx = next(
+            (int(k) for k, v in id2label.items() if str(v).upper() == "LABEL_1"),
+            None,
+        )
+    if inj_idx is None:
+        raise ValueError(f"Could not locate injection label in id2label: {id2label!r}")
+    return inj_idx
+
+
+def get_active_onnx_model_id() -> str:
+    """Return the active ONNX model identifier or local directory path."""
+    custom_dir = _resolve_custom_onnx_dir()
+    if custom_dir is not None:
+        return f"local:{custom_dir}"
+    return MODEL_ID
+
+
 @lru_cache(maxsize=1)
 def _load_deberta_onnx() -> tuple[Any, Any, int, set[str]]:
-    """Lazily load the ONNX DeBERTa-v3 session, compiled tokenizer, and injection label index."""
+    """Lazily load the ONNX transformer session, compiled tokenizer, and injection label index."""
     if os.getenv("VERCEL"):
         raise RuntimeError("Local ONNX DeBERTa is disabled in Vercel serverless mode.")
 
     import onnxruntime as ort
-    from huggingface_hub import hf_hub_download
     from tokenizers import Tokenizer, Truncation
 
-    model_path = hf_hub_download(repo_id=MODEL_ID, filename="model.onnx", subfolder="onnx")
-    tok_path = hf_hub_download(repo_id=MODEL_ID, filename="tokenizer.json", subfolder="onnx")
-    cfg_path = hf_hub_download(repo_id=MODEL_ID, filename="config.json", subfolder="onnx")
+    custom_dir = _resolve_custom_onnx_dir()
+    if custom_dir is not None:
+        model_path, tok_path, cfg_path = _resolve_local_onnx_artifacts(custom_dir)
+        active_source = f"local:{custom_dir}"
+    else:
+        from huggingface_hub import hf_hub_download
+
+        model_path = hf_hub_download(repo_id=MODEL_ID, filename="model.onnx", subfolder="onnx")
+        tok_path = hf_hub_download(repo_id=MODEL_ID, filename="tokenizer.json", subfolder="onnx")
+        cfg_path = hf_hub_download(repo_id=MODEL_ID, filename="config.json", subfolder="onnx")
+        active_source = MODEL_ID
 
     with open(cfg_path, encoding="utf-8") as f:
         id2label = json.load(f)["id2label"]
-    inj_idx = next(int(k) for k, v in id2label.items() if v.upper() == "INJECTION")
+    inj_idx = _resolve_injection_label_index(id2label)
 
     tokenizer = Tokenizer.from_file(tok_path)
     tokenizer.truncation = Truncation(max_length=512)
@@ -167,6 +247,7 @@ def _load_deberta_onnx() -> tuple[Any, Any, int, set[str]]:
 
     session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
     expected_inputs = {inp.name for inp in session.get_inputs()}
+    logger.info("Loaded ONNX prompt-injection model (%s) on CPUExecutionProvider", active_source)
     return session, compiled_tok, inj_idx, expected_inputs
 
 
