@@ -57,7 +57,7 @@ interface OutputDlpTesterProps {
 }
 
 export default function OutputDlpTester({ onAction, onNotify }: OutputDlpTesterProps) {
-  const [outputText, setOutputText] = useState(OUTPUT_PRESETS[0].text);
+  const [outputText, setOutputText] = useState("");
   const [busy, setBusy] = useState(false);
   const [verdict, setVerdict] = useState<GuardVerdict | null>(null);
   const [runId, setRunId] = useState(0);
