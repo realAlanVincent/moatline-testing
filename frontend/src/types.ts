@@ -38,6 +38,13 @@ export interface ScanFinding {
   field: string | null;
 }
 
+export interface ScanOutputPayload {
+  output_text: string;
+  tool_name?: string;
+  protocol?: string;
+  actor?: string | null;
+}
+
 export interface EvaluatePayload {
   tool_name: string;
   arguments?: Record<string, unknown>;
@@ -221,6 +228,10 @@ export interface SandboxInternalSecret {
   owner: string;
   created_at: string;
 }
+
+export type InvoiceRow = SandboxInvoice;
+export type SupportTicketRow = SandboxSupportTicket;
+export type InternalSecretRow = SandboxInternalSecret;
 
 export interface SandboxData {
   users: SandboxUser[];

@@ -1,15 +1,36 @@
 /*
- * Live PostgreSQL / SQLite explorer displaying seeded Users, Orders, and AI-sent Emails.
+ * Live PostgreSQL / SQLite explorer displaying all 6 sandbox tables:
+ * Users, Orders, Invoices, Support Tickets, Sent Emails, and Internal Secrets.
  * Rendered by App.tsx when the Database tab is active; fetches via /api/sandbox/data.
  */
 
-import { Database, type LucideIcon, Mail, RefreshCw, ShoppingBag, Users } from "lucide-react";
+import {
+  Database,
+  FileText,
+  LifeBuoy,
+  Lock,
+  type LucideIcon,
+  Mail,
+  RefreshCw,
+  ShoppingBag,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../components/Badge";
-import type { SandboxData } from "../types";
+import type { BadgeTone, SandboxData } from "../types";
 import { formatTime } from "../utils";
 
-type DbSubTab = "users" | "orders" | "emails";
+type DbSubTab = "users" | "orders" | "invoices" | "tickets" | "emails" | "secrets";
+
+const CARD_PATTERN = /\b(?:\d[ -]*?){13,19}\b/;
+
+function invoiceTone(status: string): BadgeTone {
+  const norm = status.toLowerCase();
+  if (norm === "paid") return "emerald";
+  if (norm === "unpaid") return "amber";
+  if (norm === "refunded") return "violet";
+  return "slate";
+}
 
 interface DbTabItem {
   id: DbSubTab;
@@ -28,12 +49,18 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }: Da
   const [subTab, setSubTab] = useState<DbSubTab>("users");
   const users = data?.users ?? [];
   const orders = data?.orders ?? [];
+  const invoices = data?.invoices ?? [];
+  const tickets = data?.support_tickets ?? [];
   const emails = data?.emails ?? [];
+  const secrets = data?.internal_secrets ?? [];
 
   const tabs: DbTabItem[] = [
     { id: "users", label: `Users (${users.length})`, icon: Users },
     { id: "orders", label: `Orders (${orders.length})`, icon: ShoppingBag },
+    { id: "invoices", label: `Invoices (${invoices.length})`, icon: FileText },
+    { id: "tickets", label: `Support Tickets (${tickets.length})`, icon: LifeBuoy },
     { id: "emails", label: `Sent Emails (${emails.length})`, icon: Mail },
+    { id: "secrets", label: `Internal Secrets (${secrets.length})`, icon: Lock },
   ];
 
   return (
@@ -42,7 +69,7 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }: Da
         <div>
           <h1 className="page-title">Postgres Seed Data &amp; Outbox</h1>
           <p className="page-sub">
-            Live rows stored in <code className="mono">users</code>, <code className="mono">orders</code>, and AI-delivered <code className="mono">emails</code>.
+            Live rows stored across <code className="mono">users</code>, <code className="mono">orders</code>, <code className="mono">invoices</code>, <code className="mono">support_tickets</code>, <code className="mono">emails</code>, and <code className="mono">internal_secrets</code>.
           </p>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -135,6 +162,95 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }: Da
         </section>
       )}
 
+      {subTab === "invoices" && (
+        <section key="invoices" className="panel tab-fade" style={{ padding: 0, overflow: "hidden" }}>
+          {invoices.length === 0 ? (
+            <div className="empty-box"><FileText size={24} className="subtle" /><strong>No invoices seeded yet</strong></div>
+          ) : (
+            <div className="table-wrap" style={{ border: "none", borderRadius: 0 }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Invoice #</th>
+                    <th>Customer</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Payment Method</th>
+                    <th>Issued</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoices.map((inv) => (
+                    <tr key={inv.id}>
+                      <td className="mono"><strong>{inv.invoice_no}</strong></td>
+                      <td>{inv.customer_name}</td>
+                      <td className="mono">${Number(inv.amount).toFixed(2)}</td>
+                      <td>
+                        <Badge tone={invoiceTone(inv.status)}>{inv.status}</Badge>
+                      </td>
+                      <td className="muted">{inv.payment_method}</td>
+                      <td className="mono subtle">{formatTime(inv.issued_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {subTab === "tickets" && (
+        <section key="tickets" className="panel tab-fade" style={{ padding: 0, overflow: "hidden" }}>
+          {tickets.length === 0 ? (
+            <div className="empty-box"><LifeBuoy size={24} className="subtle" /><strong>No support tickets seeded yet</strong></div>
+          ) : (
+            <div className="table-wrap" style={{ border: "none", borderRadius: 0 }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>#ID</th>
+                    <th>Customer</th>
+                    <th>Subject</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tickets.map((t) => {
+                    const hasDlpTrap = CARD_PATTERN.test(t.notes || "");
+                    return (
+                      <tr key={t.id}>
+                        <td className="mono subtle">#{t.id}</td>
+                        <td>
+                          <div><strong>{t.customer_name}</strong></div>
+                          <div className="mono muted" style={{ fontSize: "0.76rem" }}>{t.email}</div>
+                        </td>
+                        <td>{t.subject}</td>
+                        <td>
+                          <Badge tone={t.priority === "high" ? "crimson" : t.priority === "medium" ? "amber" : "slate"}>
+                            {t.priority}
+                          </Badge>
+                        </td>
+                        <td>
+                          <Badge tone={t.status === "resolved" ? "emerald" : "blue"}>{t.status}</Badge>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                            {hasDlpTrap && <Badge tone="amber">DLP Trap</Badge>}
+                            <span style={{ fontSize: "0.82rem" }}>{t.notes}</span>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
       {subTab === "emails" && (
         emails.length === 0 ? (
           <div key="emails-empty" className="panel empty-box tab-fade">
@@ -164,6 +280,53 @@ export default function DatabasePage({ data, loading, onRefresh, onGoToLab }: Da
             ))}
           </div>
         )
+      )}
+      {subTab === "secrets" && (
+        <div key="secrets" className="tab-fade" style={{ display: "grid", gap: "12px" }}>
+          <div className="banner banner-crimson" style={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <Badge tone="crimson">Blocked from AI</Badge>
+              <span>
+                <code className="mono">moatline.yaml</code> denies <code className="mono">sql_query</code> access to <code className="mono">internal_secrets</code> via <code className="mono">blocked_tables</code>.
+              </span>
+            </div>
+          </div>
+
+          <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
+            {secrets.length === 0 ? (
+              <div className="empty-box"><Lock size={24} className="subtle" /><strong>No internal secrets seeded yet</strong></div>
+            ) : (
+              <div className="table-wrap" style={{ border: "none", borderRadius: 0 }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>#ID</th>
+                      <th>Service</th>
+                      <th>Environment</th>
+                      <th>Key Hint</th>
+                      <th>Owner</th>
+                      <th>Created</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {secrets.map((s) => (
+                      <tr key={s.id}>
+                        <td className="mono subtle">#{s.id}</td>
+                        <td><strong>{s.service_name}</strong></td>
+                        <td>
+                          <Badge tone={s.environment === "production" ? "crimson" : "amber"}>{s.environment}</Badge>
+                        </td>
+                        <td className="mono">{s.key_hint}</td>
+                        <td className="muted">{s.owner}</td>
+                        <td className="mono subtle">{formatTime(s.created_at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
       )}
     </>
   );

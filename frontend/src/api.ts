@@ -14,6 +14,7 @@ import type {
   QueryResult,
   ResetResult,
   SandboxData,
+  ScanOutputPayload,
   SeedResult,
   StatusData,
   TamperPayload,
@@ -109,6 +110,12 @@ export const denyRequest = (id: number, note = ""): Promise<ApprovalEntry> =>
 
 export const evaluateToolCall = (payload: EvaluatePayload): Promise<GuardVerdict> =>
   apiFetch<GuardVerdict>("/v1/evaluate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const scanOutput = (payload: ScanOutputPayload): Promise<GuardVerdict> =>
+  apiFetch<GuardVerdict>("/v1/scan-output", {
     method: "POST",
     body: JSON.stringify(payload),
   });

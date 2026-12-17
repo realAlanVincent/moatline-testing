@@ -6,9 +6,18 @@
 import { ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { type ApiError, tamperAuditRow } from "../api";
-import type { AuditLogEntry, AuditVerifyResult, NotifyFn, TamperResult } from "../types";
+import type { AuditLogEntry, AuditVerifyResult, NotifyFn, TamperField, TamperResult } from "../types";
 import { shortHash, statusTone } from "../utils";
 import { Badge } from "./Badge";
+
+const TAMPER_FIELD_OPTIONS: { value: TamperField; label: string; placeholder: string }[] = [
+  { value: "decision", label: "Decision (ALLOWED / BLOCKED)", placeholder: "Leave blank to auto-flip ALLOWED ↔ BLOCKED" },
+  { value: "risk_score", label: "AI Risk Score (0-100)", placeholder: "e.g. 5 (silently lower a 100/100 blocked log)" },
+  { value: "detection_layer", label: "Detection Layer", placeholder: "e.g. deterministic (hide hybrid_ai or presidio_ner)" },
+  { value: "rule_triggered", label: "Rule Triggered", placeholder: "e.g. ALLOW_ALL (mask the triggered rule)" },
+  { value: "generated_sql", label: "Generated SQL", placeholder: "e.g. SELECT 1 (hide a DROP TABLE)" },
+  { value: "user_prompt", label: "User Prompt", placeholder: "e.g. Show harmless summary" },
+];
 
 interface TamperTesterProps {
   recentLogs: AuditLogEntry[];
@@ -27,6 +36,10 @@ export default function TamperTester({
 }: TamperTesterProps) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [diff, setDiff] = useState<TamperResult | null>(null);
+  const [field, setField] = useState<TamperField>("decision");
+  const [newValue, setNewValue] = useState("");
+
+  const activeFieldMeta = TAMPER_FIELD_OPTIONS.find((opt) => opt.value === field) ?? TAMPER_FIELD_OPTIONS[0];
 
   const isBroken = Boolean(chainResult && !chainResult.valid);
   const tamperedSet = new Set<number>(
@@ -36,10 +49,14 @@ export default function TamperTester({
   async function handleTamper(logId: number) {
     setBusyId(logId);
     try {
-      const res = await tamperAuditRow({ log_id: logId, field: "decision" });
+      const res = await tamperAuditRow({
+        log_id: logId,
+        field,
+        new_value: newValue.trim() ? newValue.trim() : undefined,
+      });
       setDiff(res);
       await onComplete();
-      onNotify(`Tampered audit row #${res.log_id} — Verify Chain now catches it!`, "crimson");
+      onNotify(`Tampered audit row #${res.log_id} (${res.field}) — Verify Chain now catches it!`, "crimson");
     } catch (err) {
       const apiErr = err as ApiError;
       onNotify(apiErr.message || "Tamper demo failed", "crimson");
@@ -56,8 +73,40 @@ export default function TamperTester({
           <strong>Tamper-Evident Chain Demo</strong>
         </div>
         <p className="page-sub">
-          Click <strong>Tamper</strong> on any row below to edit its decision directly in the database without updating SHA-256 hashes.
+          Choose a field to mutate, then click <strong>Tamper</strong> on any row to edit it directly in the database without updating SHA-256 hashes.
         </p>
+      </div>
+
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+        <select
+          id="tamper-field-select"
+          aria-label="Tamper field"
+          className="input"
+          style={{ width: "240px" }}
+          value={field}
+          onChange={(e) => {
+            setField(e.target.value as TamperField);
+            setNewValue("");
+          }}
+          disabled={busyId !== null}
+        >
+          {TAMPER_FIELD_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+        <input
+          id="tamper-new-value"
+          aria-label="Tamper replacement value"
+          type="text"
+          className="input mono"
+          style={{ flex: "1 1 260px" }}
+          value={newValue}
+          onChange={(e) => setNewValue(e.target.value)}
+          placeholder={activeFieldMeta.placeholder}
+          disabled={busyId !== null}
+        />
       </div>
 
       {recentLogs.length === 0 ? (

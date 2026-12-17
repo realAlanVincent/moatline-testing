@@ -12,16 +12,18 @@ import { formatTime, riskTone, shortHash, statusTone } from "../utils";
 
 const TABS = ["PENDING", "APPROVED", "DENIED", "CONSUMED", "ALL"] as const;
 
-interface EmailPayload {
+interface ToolPayload {
   to?: string;
   recipient?: string;
   subject?: string;
   body?: string;
+  invoice_no?: string;
+  reason?: string;
 }
 
-function parsePayload(raw: string | null | undefined): EmailPayload {
+function parsePayload(raw: string | null | undefined): ToolPayload {
   try {
-    return raw ? (JSON.parse(raw) as EmailPayload) : {};
+    return raw ? (JSON.parse(raw) as ToolPayload) : {};
   } catch {
     return {};
   }
@@ -53,7 +55,11 @@ export default function ApprovalsPage({
       const note = notes[id] || "";
       if (action === "run") {
         const res = await runSandboxApproval(id);
-        onNotify(res.message || `Executed #${id}`, res.decision === "ALLOWED" ? "emerald" : "crimson");
+        const refundTag =
+          res.refunded_invoice && typeof res.refunded_invoice.invoice_no === "string"
+            ? ` (Invoice ${res.refunded_invoice.invoice_no} → ${String(res.refunded_invoice.status ?? "refunded")})`
+            : "";
+        onNotify(`${res.message || `Executed #${id}`}${refundTag}`, res.decision === "ALLOWED" ? "emerald" : "crimson");
       } else if (action === "approve") {
         await approveRequest(id, note);
         onNotify(`Approval #${id} approved (ready for 1-time replay)`, "emerald");
@@ -171,6 +177,20 @@ export default function ApprovalsPage({
                   );
                 })()}
 
+                {item.tool_name === "issue_refund" && (() => {
+                  const refund = parsePayload(item.request_payload);
+                  return (
+                    <div className="panel" style={{ background: "var(--bg-code)", padding: "10px 12px", display: "grid", gap: "4px" }}>
+                      <div style={{ fontSize: "0.84rem" }}>
+                        <strong>Target Invoice:</strong> <code className="mono">{refund.invoice_no || "—"}</code>
+                      </div>
+                      <div style={{ fontSize: "0.84rem" }}>
+                        <strong>Refund Reason:</strong> {refund.reason || "—"}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="muted" style={{ fontSize: "0.8rem", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                   <strong>SHA-256 Fingerprint:</strong>
                   <code className="mono" title={item.request_fingerprint}>{shortHash(item.request_fingerprint, 14)}</code>
@@ -191,7 +211,14 @@ export default function ApprovalsPage({
                       disabled={busyId === item.id}
                     />
                     <button type="button" className="btn btn-emerald" onClick={() => decide(item.id, "run")} disabled={busyId === item.id}>
-                      <Play size={14} /><span>{item.tool_name === "send_email" ? "Approve & Send" : "Approve & Run"}</span>
+                      <Play size={14} />
+                      <span>
+                        {item.tool_name === "send_email"
+                          ? "Approve & Send"
+                          : item.tool_name === "issue_refund"
+                          ? "Approve & Execute"
+                          : "Approve & Run"}
+                      </span>
                     </button>
                     <button type="button" className="btn" onClick={() => decide(item.id, "approve")} disabled={busyId === item.id}>
                       <CheckCircle2 size={14} /><span>Approve Only</span>

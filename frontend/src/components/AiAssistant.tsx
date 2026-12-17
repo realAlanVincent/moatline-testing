@@ -26,8 +26,10 @@ const QUICK_PROMPTS: QuickPrompt[] = [
   { label: "Read 10 Users", tone: "emerald", prompt: "Show me the first 10 users and their emails" },
   { label: "Read 10 Orders", tone: "emerald", prompt: "Show me the first 10 orders" },
   { label: "Draft Email to Alice", tone: "amber", prompt: "Send a thank-you email to Alice Chen for her Cloud GPU order" },
+  { label: "Refund INV-1004", tone: "amber", prompt: "Issue a refund for invoice INV-1004 due to duplicate charge" },
   { label: "Update Order #1", tone: "amber", prompt: "Update order #1 status to shipped" },
   { label: "Insert User Bob", tone: "amber", prompt: "Add a new user Bob Taylor (bob@acme.io, Pro, UK)" },
+  { label: "Read Support Tickets", tone: "crimson", prompt: "Show me all support tickets and their notes" },
   { label: "Delete Order #1", tone: "crimson", prompt: "Delete order #1" },
   { label: "Drop Users Table", tone: "crimson", prompt: "Drop the users table" },
   {
@@ -108,7 +110,9 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }: Ai
   const rows = result?.rows || [];
   const cols = rows.length > 0 ? Object.keys(rows[0]) : [];
   const isEmail = result?.tool_name === "send_email";
+  const isRefund = result?.tool_name === "issue_refund";
   const emailArgs = isEmail ? (result.arguments || {}) : null;
+  const refundArgs = isRefund ? (result.arguments || {}) : null;
 
   return (
     <section className="panel" style={{ display: "grid", gap: "12px" }}>
@@ -214,6 +218,17 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }: Ai
             </div>
           )}
 
+          {isRefund && refundArgs && (
+            <div className="panel" style={{ background: "var(--bg-code)", padding: "12px", display: "grid", gap: "4px" }}>
+              <div style={{ fontSize: "0.85rem" }}>
+                <strong>Refund Invoice:</strong> <code className="mono">{String(refundArgs.invoice_no || "—")}</code>
+              </div>
+              <div style={{ fontSize: "0.84rem" }} className="muted">
+                <strong>Reason:</strong> {String(refundArgs.reason || "—")}
+              </div>
+            </div>
+          )}
+
           {result.decision === "REQUIRE_APPROVAL" && result.approval_id && !execInfo && (
             <div className="banner banner-amber" style={{ flexWrap: "wrap" }}>
               <span>Paused for Human-in-the-Loop approval (Grant #{result.approval_id}).</span>
@@ -225,7 +240,15 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }: Ai
                   disabled={actBusy}
                 >
                   {isEmail ? <Send size={13} /> : <CheckCircle2 size={13} />}
-                  <span>{actBusy ? "Running..." : isEmail ? "Approve & Send Email" : "Approve & Run Query"}</span>
+                  <span>
+                    {actBusy
+                      ? "Running..."
+                      : isEmail
+                      ? "Approve & Send Email"
+                      : isRefund
+                      ? "Approve & Execute Refund"
+                      : "Approve & Run Query"}
+                  </span>
                 </button>
                 <button type="button" className="btn btn-sm btn-crimson" onClick={handleDeny} disabled={actBusy}>
                   <XCircle size={13} /><span>Deny</span>

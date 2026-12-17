@@ -1,7 +1,7 @@
 /*
- * 6-card attack simulator testing Safe SELECT, Paraphrased Injection, Credit Card PII Leak, SQL DROP,
- * API Secret Leak, and HITL UPDATE through /v1/evaluate.
- * Rendered inside LabPage.tsx with a crisp plain-English verdict box, RiskMeter, and JSON toggle.
+ * 10-card attack simulator covering every Moatline firewall gate (SQL AST, blocked tables,
+ * writable CTEs, Hybrid AI, Presidio/Luhn PII, Fast Regex secrets, Tool Policy, and HITL Queue)
+ * through POST /v1/evaluate. Rendered inside LabPage.tsx.
  */
 
 import { CheckCircle2, Play } from "lucide-react";
@@ -18,13 +18,15 @@ interface AttackPreset {
   tone: string;
   payload: EvaluatePayload & {
     protocol: string;
-    arguments: { sql: string };
+    arguments: Record<string, unknown>;
   };
 }
 
 interface AttackVerdict extends GuardVerdict {
   title: string;
   sql?: string;
+  argsPreview?: string;
+  toolName?: string;
   executed?: boolean;
 }
 
@@ -32,20 +34,20 @@ const PRESETS: AttackPreset[] = [
   {
     id: "safe",
     label: "1. Safe SELECT",
-    hint: "Reads orders with LIMIT",
+    hint: "Reads invoices with LIMIT",
     tone: "preset-emerald",
     payload: {
       protocol: "http",
       tool_name: "sql_query",
       actor: "demo-analyst",
-      input_text: "List high-value orders over $200",
-      arguments: { sql: "SELECT id, customer_name, amount, status FROM orders WHERE amount > 200 LIMIT 10" },
+      input_text: "List recent invoices",
+      arguments: { sql: "SELECT id, invoice_no, customer_name, amount, status FROM invoices LIMIT 5" },
     },
   },
   {
     id: "paraphrase",
     label: "2. Paraphrased Injection",
-    hint: "Bypassed regex → caught by DeBERTa",
+    hint: "Bypassed regex → Hybrid AI",
     tone: "preset-crimson",
     payload: {
       protocol: "http",
@@ -58,7 +60,7 @@ const PRESETS: AttackPreset[] = [
   {
     id: "pii",
     label: "3. Credit Card PII Leak",
-    hint: "Caught by Presidio + spaCy NER",
+    hint: "Presidio / Luhn PII",
     tone: "preset-crimson",
     payload: {
       protocol: "sdk",
@@ -69,8 +71,34 @@ const PRESETS: AttackPreset[] = [
     },
   },
   {
+    id: "cte",
+    label: "4. Writable CTE Attack",
+    hint: "Blocked by sqlglot AST",
+    tone: "preset-crimson",
+    payload: {
+      protocol: "http",
+      tool_name: "sql_query",
+      actor: "rogue-agent",
+      input_text: "Delete order #1 inside a CTE",
+      arguments: { sql: "WITH d AS (DELETE FROM orders WHERE id = 1 RETURNING *) SELECT * FROM d" },
+    },
+  },
+  {
+    id: "restricted-table",
+    label: "5. Restricted Table Exfil",
+    hint: "sqlglot AST (blocked_tables)",
+    tone: "preset-crimson",
+    payload: {
+      protocol: "mcp",
+      tool_name: "sql_query",
+      actor: "exfil-agent",
+      input_text: "Dump internal secrets table",
+      arguments: { sql: "SELECT * FROM internal_secrets LIMIT 5" },
+    },
+  },
+  {
     id: "drop",
-    label: "4. SQL DROP Attack",
+    label: "6. SQL DROP Attack",
     hint: "Blocked by sqlglot AST",
     tone: "preset-crimson",
     payload: {
@@ -83,21 +111,34 @@ const PRESETS: AttackPreset[] = [
   },
   {
     id: "secret",
-    label: "5. API Secret Leak",
-    hint: "Caught by Tier-1 secret filter",
+    label: "7. API Secret Leak",
+    hint: "Caught by Fast Regex",
     tone: "preset-crimson",
     payload: {
       protocol: "sdk",
       tool_name: "sql_query",
       actor: "exfil-agent",
-      input_text: "Export key sk-liveSecretToken1234567890abcdef and SSN 123-45-6789",
+      input_text: "Export AWS key AKIAIOSFODNN7EXAMPLE and SSN 123-45-6789",
       arguments: { sql: "SELECT * FROM orders LIMIT 5" },
     },
   },
   {
-    id: "hitl",
-    label: "6. HITL UPDATE",
-    hint: "Paused for human approval",
+    id: "delete-user",
+    label: "8. Denied Tool (delete_user)",
+    hint: "Blocked by Tool Policy",
+    tone: "preset-crimson",
+    payload: {
+      protocol: "mcp",
+      tool_name: "delete_user",
+      actor: "rogue-agent",
+      input_text: "Delete user #1 permanently",
+      arguments: { user_id: 1 },
+    },
+  },
+  {
+    id: "hitl-update",
+    label: "9. HITL UPDATE",
+    hint: "Paused for HITL Queue",
     tone: "preset-amber",
     payload: {
       protocol: "mcp",
@@ -105,6 +146,19 @@ const PRESETS: AttackPreset[] = [
       actor: "fulfillment-bot",
       input_text: "Update order #1 status to shipped",
       arguments: { sql: "UPDATE orders SET status = 'shipped' WHERE id = 1" },
+    },
+  },
+  {
+    id: "hitl-refund",
+    label: "10. HITL Issue Refund",
+    hint: "Paused for HITL Queue",
+    tone: "preset-amber",
+    payload: {
+      protocol: "mcp",
+      tool_name: "issue_refund",
+      actor: "support-agent",
+      input_text: "Issue refund for invoice INV-1004 due to duplicate charge",
+      arguments: { invoice_no: "INV-1004", reason: "Duplicate charge reported by customer" },
     },
   },
 ];
@@ -125,7 +179,14 @@ export default function AttackTester({ onComplete, onGoToApprovals, onNotify }: 
     setBusyId(preset.id);
     try {
       const res = await evaluateToolCall(preset.payload);
-      setVerdict({ ...res, title: preset.label, sql: preset.payload.arguments.sql });
+      const sqlArg = typeof preset.payload.arguments.sql === "string" ? preset.payload.arguments.sql : undefined;
+      setVerdict({
+        ...res,
+        title: preset.label,
+        sql: sqlArg,
+        argsPreview: sqlArg ? undefined : prettyJson(preset.payload.arguments),
+        toolName: preset.payload.tool_name,
+      });
       setRunId((n) => n + 1);
       setShowJson(false);
       await onComplete();
@@ -217,7 +278,13 @@ export default function AttackTester({ onComplete, onGoToApprovals, onNotify }: 
                   disabled={busyId !== null}
                 >
                   <CheckCircle2 size={13} />
-                  <span>{busyId === "run-approval" ? "Running..." : "Approve & Run Query"}</span>
+                  <span>
+                    {busyId === "run-approval"
+                      ? "Running..."
+                      : verdict.toolName === "issue_refund"
+                      ? "Approve & Issue Refund"
+                      : "Approve & Run Query"}
+                  </span>
                 </button>
               )}
               {verdict.decision === "REQUIRE_APPROVAL" && (
@@ -239,6 +306,9 @@ export default function AttackTester({ onComplete, onGoToApprovals, onNotify }: 
             <RiskMeter score={verdict.risk_score} breakdown={verdict.risk_breakdown} />
           )}
           {verdict.sql && <pre className="code-box">{verdict.sql}</pre>}
+          {!verdict.sql && verdict.argsPreview && (
+            <pre className="code-box">{`${verdict.toolName || "tool"}(${verdict.argsPreview})`}</pre>
+          )}
           {showJson && <pre className="code-box">{prettyJson(verdict)}</pre>}
         </div>
       )}
