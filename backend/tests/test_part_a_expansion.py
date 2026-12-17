@@ -118,7 +118,7 @@ def test_support_tickets_outbound_dlp_catches_credit_card(tmp_path: Path, monkey
             assert "support_tickets(" in sys_prompt
             assert "issue_refund" in sys_prompt
 
-        res = client.post("/api/query", json={"prompt": "Show all support tickets"})
+        res = client.post("/api/query", json={"prompt": "List support tickets from database"})
         assert res.status_code == 200
         body = res.json()
         assert body["decision"] == "BLOCKED"

@@ -1,7 +1,7 @@
 /*
  * Live AI Benchmarks page powered by GET /api/benchmarks.
- * Displays mguard-int8 & Hybrid Cascade KPIs, 5-layer detection ablation,
- * Step 11a vs. Step 11b vs. Normalizer+mguard-int8 adversarial red-team results,
+ * Displays active/historical ONNX & Hybrid Cascade KPIs, 5-layer detection ablation,
+ * Step 11a vs. Step 11b vs. Normalizer+ONNX adversarial red-team results,
  * Smart Cascade confusion matrix & risk routing, provenance/methodology callout,
  * and Context-Aware PII comparison.
  */
@@ -120,7 +120,13 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
   const regex = data?.regex_baseline;
   const tfidf = data?.tfidf_ml_baseline;
   const onnx = data?.transformer_onnx_baseline;
-  const mguard = data?.mguard_int8_eval;
+  const mguardV2 = data?.mguard_v2_int8_eval;
+  const mguard = mguardV2 ?? data?.mguard_int8_eval;
+  const activeEvalName = mguardV2
+    ? "mguard-v2-int8"
+    : data?.mguard_int8_eval
+    ? "mguard-int8 (historical)"
+    : "mguard-v2-int8";
   const cascade = data?.hybrid_cascade_benchmark?.hybrid_cascade;
   const pii = data?.pii_comparison;
   const provenance = data?.provenance;
@@ -184,18 +190,20 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
       highlight: false,
     },
     {
-      name: "Custom Fine-Tuned: mguard-int8",
-      subtitle: "distilbert-base-multilingual-cased · INT8 ONNX · CPU",
+      name: mguardV2 ? "Custom Fine-Tuned: mguard-v2-int8" : "Custom Fine-Tuned (Historical): mguard-int8",
+      subtitle: mguardV2
+        ? "jhu-clsp/mmBERT-small · ModernBERT · INT8 ONNX · CPU"
+        : `${provenance?.base_model ?? "INT8 ONNX"} · CPU`,
       row: mguard,
-      sizeMb: mguard?.model_size_mb ?? provenance?.model_size_mb ?? 129.5,
-      badge: { label: "CUSTOM INT8", tone: "blue" },
+      sizeMb: mguard?.model_size_mb ?? provenance?.model_size_mb ?? undefined,
+      badge: { label: mguardV2 ? "CUSTOM V2 INT8" : "HISTORICAL INT8", tone: "blue" },
       highlight: false,
     },
     {
       name: "Production Hybrid Cascade",
-      subtitle: "TF-IDF fast-path + mguard-int8 (0.35 / 0.65)",
+      subtitle: `TF-IDF fast-path + ${mguardV2 ? "mguard-v2-int8" : "ONNX transformer"} (0.35 / 0.65)`,
       row: cascade,
-      sizeMb: mguard?.model_size_mb ?? provenance?.model_size_mb ?? 129.5,
+      sizeMb: mguard?.model_size_mb ?? provenance?.model_size_mb ?? undefined,
       badge: { label: "PRODUCTION", tone: "emerald" },
       highlight: true,
     },
@@ -225,7 +233,7 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
           <div className="kpi-sub">
             {typeof f1DeltaVsDeberta === "number"
               ? `+${f1DeltaVsDeberta.toFixed(3)} over DeBERTa-v3 (${fmtNum(onnx?.f1_score)})`
-              : `mguard-int8 standalone: ${fmtNum(mguard?.f1_score, 4)}`}
+              : `${activeEvalName} standalone: ${fmtNum(mguard?.f1_score, 4)}`}
           </div>
         </div>
 
@@ -247,9 +255,9 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
 
         <div className="kpi-card">
           <div className="kpi-label">Model Footprint</div>
-          <div className="kpi-value">{fmtMb(mguard?.model_size_mb ?? provenance?.model_size_mb ?? 129.5)}</div>
+          <div className="kpi-value">{fmtMb(mguard?.model_size_mb ?? provenance?.model_size_mb ?? undefined)}</div>
           <div className="kpi-sub">
-            mguard-int8 CPU ({fmtMs(mguard?.latency_ms?.avg)}) · {fmtPct(cascade?.deberta_skip_rate)} TF-IDF fast-path
+            {activeEvalName} CPU ({fmtMs(mguard?.latency_ms?.avg)}) · {fmtPct(cascade?.deberta_skip_rate)} TF-IDF fast-path
           </div>
         </div>
       </div>
@@ -349,7 +357,7 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
                   <th>Attack Vector</th>
                   <th>Step 11a (Before)</th>
                   <th>Step 11b (Normalizer)</th>
-                  <th>Normalizer + mguard-int8</th>
+                  <th>Normalizer + Custom ONNX</th>
                   <th>Net Delta</th>
                   <th>Avg Risk Score</th>
                 </tr>
@@ -487,7 +495,7 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
         >
           <div>
             <div style={{ color: "var(--text-muted)" }}>Base Model</div>
-            <code>{provenance?.base_model ?? "distilbert-base-multilingual-cased"}</code>
+            <code>{provenance?.base_model ?? "jhu-clsp/mmBERT-small"}</code>
           </div>
           <div>
             <div style={{ color: "var(--text-muted)" }}>Quantization</div>
@@ -506,7 +514,7 @@ export default function BenchmarksPage({ data, loading, onRefresh }: BenchmarksP
         </div>
         <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--text-muted)", lineHeight: 1.55 }}>
           All metrics are measured 100% locally on the held-out 116-row <code>deepset/prompt-injections</code> test split
-          with zero train/test overlap. <code>mguard-int8</code> runs on CPU (
+          with zero train/test overlap. <code>{provenance?.active_runtime_model ?? activeEvalName}</code> runs on CPU (
           {fmtMs(mguard?.latency_ms?.avg)} standalone, {fmtMs(cascade?.latency_ms?.avg)} in cascade) so RX 5600M VRAM
           remains dedicated to local Ollama inference. Note: the adversarial red-team suite evaluates deterministic
           single-turn obfuscation encodings rather than interactive, adaptive multi-turn jailbreaks.

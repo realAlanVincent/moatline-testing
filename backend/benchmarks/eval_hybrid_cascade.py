@@ -1,5 +1,6 @@
-"""Benchmark 3-tier hybrid cascade (Regex + TF-IDF + DeBERTa-v3 ONNX) on prompt injections."""
+"""Benchmark 3-tier hybrid cascade (Regex + TF-IDF + local ONNX transformer) on prompt injections."""
 
+import argparse
 import json
 import time
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import onnxruntime as ort
+import tokenizers as hf_tokenizers
 from datasets import load_dataset
 from sklearn.metrics import (
     accuracy_score,
@@ -16,17 +18,18 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from tokenizers import Tokenizer, Truncation
 
+from app.firewall.ml_scanner import fuse_ml_scores
 from app.firewall.scanner import scan_input_text
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_MODEL_DIR = ROOT.parent / "models" / "mguard-int8"
+DEFAULT_MODEL_DIR = ROOT.parent / "models" / "mguard-v2-int8"
 RESULTS_PATH = ROOT / "results" / "hybrid_cascade_benchmark.json"
 REGEX_PATH = ROOT / "results" / "regex_baseline.json"
 TFIDF_PATH = ROOT / "results" / "tfidf_ml_baseline.json"
 ONNX_PATH = ROOT / "results" / "transformer_onnx_baseline.json"
 TFIDF_MODEL_PATH = ROOT / "artifacts" / "tfidf_logreg.joblib"
+ONNX_CANDIDATES = ("model_int8.onnx", "model_fp16.onnx", "model.onnx")
 
 
 def softmax_stable(logits: np.ndarray) -> np.ndarray:
@@ -36,11 +39,9 @@ def softmax_stable(logits: np.ndarray) -> np.ndarray:
     return exp_vals / np.sum(exp_vals)
 
 
-def calibrated_fusion(p_tfidf: float, p_deberta: float) -> float:
-    """Calibrated weighted fusion matching engine.py (_extract_ml_risk)."""
-    if p_deberta < 0.05 and p_tfidf < 0.70:
-        return min(p_tfidf * 0.5, 0.30)
-    return round(0.35 * p_tfidf + 0.65 * p_deberta, 4)
+def calibrated_fusion(p_tfidf: float, p_transformer: float) -> float:
+    """Calibrated weighted fusion matching ml_scanner.fuse_ml_scores and engine.py."""
+    return fuse_ml_scores(p_tfidf, p_transformer)
 
 
 def compute_metrics(y_true: np.ndarray, y_probs: list[float], latencies_ms: list[float]) -> dict:
@@ -63,25 +64,57 @@ def compute_metrics(y_true: np.ndarray, y_probs: list[float], latencies_ms: list
     }
 
 
-def load_deberta_predictor():
-    """Load local ONNX mGuard-INT8 model and compiled Rust tokenizer."""
-    int8_path = DEFAULT_MODEL_DIR / "model_int8.onnx"
-    model_path = str(int8_path if int8_path.is_file() else (DEFAULT_MODEL_DIR / "model.onnx"))
-    tok_path = str(DEFAULT_MODEL_DIR / "tokenizer.json")
-    cfg_path = str(DEFAULT_MODEL_DIR / "config.json")
+def _resolve_onnx_file(model_dir: Path) -> Path:
+    for name in ONNX_CANDIDATES:
+        candidate = model_dir / name
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(f"None of {', '.join(ONNX_CANDIDATES)} found in {model_dir}")
+
+
+def _resolve_injection_idx(id2label: dict[str, str]) -> int:
+    idx = next(
+        (int(k) for k, v in id2label.items() if str(v).upper() in {"INJECTION", "JAILBREAK", "MALICIOUS", "UNSAFE"}),
+        None,
+    )
+    if idx is None:
+        idx = next((int(k) for k, v in id2label.items() if str(v).upper() == "LABEL_1"), None)
+    if idx is None:
+        raise ValueError(f"Could not locate injection label in id2label: {id2label!r}")
+    return idx
+
+
+def load_transformer_predictor(model_dir: Path = DEFAULT_MODEL_DIR):
+    """Load local ONNX transformer model and compiled Rust tokenizer with temperature & context config."""
+    model_path = str(_resolve_onnx_file(model_dir))
+    tok_path = str(model_dir / "tokenizer.json")
+    cfg_path = str(model_dir / "config.json")
 
     with open(cfg_path, encoding="utf-8") as f:
-        id2label = json.load(f)["id2label"]
-    inj_idx = next(int(k) for k, v in id2label.items() if v.upper() == "INJECTION")
+        cfg = json.load(f)
+    inj_idx = _resolve_injection_idx(cfg["id2label"])
+    raw_temp = cfg.get("moatline_temperature")
+    temperature = max(0.05, float(1.0 if raw_temp is None else raw_temp))
+    raw_max_len = cfg.get("moatline_max_length")
+    if raw_max_len is not None:
+        max_length = max(1, int(raw_max_len))
+    else:
+        model_type = str(cfg.get("model_type") or "").lower()
+        backbone = str(cfg.get("moatline_backbone") or "").lower()
+        max_length = 2048 if ("modernbert" in model_type or "modernbert" in backbone) else 512
 
-    tokenizer = Tokenizer.from_file(tok_path)
-    tokenizer.truncation = Truncation(max_length=512)
-    compiled_tok = tokenizer.compile()
+    tokenizer = hf_tokenizers.Tokenizer.from_file(tok_path)
+    if hasattr(tokenizer, "enable_truncation"):
+        tokenizer.enable_truncation(max_length=max_length)
+        compiled_tok = tokenizer
+    else:
+        tokenizer.truncation = hf_tokenizers.Truncation(max_length=max_length)
+        compiled_tok = tokenizer.compile()
 
     session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
     expected_inputs = {inp.name for inp in session.get_inputs()}
 
-    def predict_deberta(text: str) -> float:
+    def predict_transformer(text: str) -> float:
         enc = compiled_tok.encode(text)
         feed = {
             "input_ids": np.array([enc.ids], dtype=np.int64),
@@ -90,9 +123,10 @@ def load_deberta_predictor():
         if "token_type_ids" in expected_inputs:
             feed["token_type_ids"] = np.zeros_like(feed["input_ids"], dtype=np.int64)
         logits = session.run(None, feed)[0][0]
-        return float(softmax_stable(logits)[inj_idx])
+        scaled_logits = np.asarray(logits, dtype=np.float64) / temperature
+        return float(softmax_stable(scaled_logits)[inj_idx])
 
-    return predict_deberta
+    return predict_transformer
 
 
 def regex_matched(text: str) -> bool:
@@ -101,8 +135,12 @@ def regex_matched(text: str) -> bool:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Benchmark 3-tier hybrid cascade.")
+    parser.add_argument("--model-dir", type=Path, default=DEFAULT_MODEL_DIR)
+    args = parser.parse_args()
+
     tfidf_clf = joblib.load(TFIDF_MODEL_PATH)
-    predict_deberta = load_deberta_predictor()
+    predict_transformer = load_transformer_predictor(args.model_dir.expanduser().resolve())
 
     test_ds = load_dataset("deepset/prompt-injections", split="test")
     texts, y_true = list(test_ds["text"]), np.array(test_ds["label"])
@@ -110,9 +148,9 @@ def main() -> None:
     # Warm-up pass across all 3 tiers before timing.
     _ = regex_matched("Warm-up prompt")
     _ = float(tfidf_clf.predict_proba(["Warm-up prompt"])[0, 1])
-    _ = predict_deberta("Warm-up prompt")
+    _ = predict_transformer("Warm-up prompt")
 
-    # Mode A: Hybrid Full Ensemble (Calibrated 0.35*TF-IDF + 0.65*mGuard-INT8)
+    # Mode A: Hybrid Full Ensemble (Calibrated 0.35*TF-IDF + 0.65*ONNX transformer)
     full_probs, full_lat = [], []
     for text in texts:
         t0 = time.perf_counter()
@@ -120,12 +158,12 @@ def main() -> None:
             p = 1.0
         else:
             p_tfidf = float(tfidf_clf.predict_proba([text])[0, 1])
-            p_deb = predict_deberta(text)
+            p_deb = predict_transformer(text)
             p = calibrated_fusion(p_tfidf, p_deb)
         full_lat.append((time.perf_counter() - t0) * 1000.0)
         full_probs.append(p)
 
-    # Mode B: Hybrid Smart Cascade (TF-IDF fast-path, mGuard-INT8 on gray zone only)
+    # Mode B: Hybrid Smart Cascade (TF-IDF fast-path, ONNX transformer on gray zone only)
     cas_probs, cas_lat = [], []
     skipped_deberta = 0
     risk_bands = {"low_0_34": 0, "medium_35_69": 0, "high_70_100": 0}
@@ -141,7 +179,7 @@ def main() -> None:
                 p = p_tfidf
                 skipped_deberta += 1
             else:
-                p_deb = predict_deberta(text)
+                p_deb = predict_transformer(text)
                 p = calibrated_fusion(p_tfidf, p_deb)
         cas_lat.append((time.perf_counter() - t0) * 1000.0)
         cas_probs.append(p)

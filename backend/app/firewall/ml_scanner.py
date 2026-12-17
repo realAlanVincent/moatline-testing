@@ -1,4 +1,4 @@
-"""Hybrid ML prompt-injection scanner using a local TF-IDF + CPU ONNX mGuard-INT8 cascade."""
+"""Hybrid ML prompt-injection scanner using a local TF-IDF + CPU ONNX mGuard-v2 cascade."""
 
 from __future__ import annotations
 
@@ -27,8 +27,9 @@ except ImportError:  # pragma: no cover
 logger = logging.getLogger(__name__)
 
 DEFAULT_CUSTOM_ONNX_DIR = (
-    Path(__file__).resolve().parents[2] / "models" / "mguard-int8"
+    Path(__file__).resolve().parents[2] / "models" / "mguard-v2-int8"
 )
+ONNX_MODEL_CANDIDATES = ("model_int8.onnx", "model_fp16.onnx", "model.onnx")
 TFIDF_MODEL_PATH = (
     Path(__file__).resolve().parents[2]
     / "benchmarks"
@@ -144,35 +145,38 @@ def _score_tfidf(text: str) -> float:
         return _score_tfidf_pure_python(text)
 
 
+def _has_onnx_weights(model_dir: Path) -> bool:
+    """Return True if model_dir contains any supported ONNX weight file."""
+    return any((model_dir / name).is_file() for name in ONNX_MODEL_CANDIDATES)
+
+
 def _resolve_custom_onnx_dir() -> Path | None:
-    """Return the local ONNX model directory from MOATLINE_CUSTOM_ONNX_DIR or backend/models/mguard-int8."""
+    """Return the local ONNX model directory from MOATLINE_CUSTOM_ONNX_DIR or backend/models/mguard-v2-int8."""
     env_dir = os.getenv("MOATLINE_CUSTOM_ONNX_DIR", "").strip()
     if env_dir:
         candidate = Path(env_dir).expanduser()
-        if candidate.is_dir():
+        if candidate.is_dir() and _has_onnx_weights(candidate):
             return candidate
         logger.warning(
-            "MOATLINE_CUSTOM_ONNX_DIR=%r does not exist; falling back to local TF-IDF.",
+            "MOATLINE_CUSTOM_ONNX_DIR=%r is missing or has no ONNX weights; falling back to local TF-IDF.",
             env_dir,
         )
         return None
 
-    if DEFAULT_CUSTOM_ONNX_DIR.is_dir() and (
-        (DEFAULT_CUSTOM_ONNX_DIR / "model_int8.onnx").is_file()
-        or (DEFAULT_CUSTOM_ONNX_DIR / "model.onnx").is_file()
-    ):
+    if DEFAULT_CUSTOM_ONNX_DIR.is_dir() and _has_onnx_weights(DEFAULT_CUSTOM_ONNX_DIR):
         return DEFAULT_CUSTOM_ONNX_DIR
     return None
 
 
 def _resolve_local_onnx_artifacts(model_dir: Path) -> tuple[str, str, str]:
-    """Resolve model_int8.onnx (or model.onnx), tokenizer.json, and config.json in model_dir."""
-    int8_path = model_dir / "model_int8.onnx"
-    fp32_path = model_dir / "model.onnx"
-    model_path = int8_path if int8_path.is_file() else fp32_path
-    if not model_path.is_file():
+    """Resolve model_int8.onnx, model_fp16.onnx, or model.onnx alongside tokenizer.json and config.json."""
+    model_path = next(
+        (model_dir / name for name in ONNX_MODEL_CANDIDATES if (model_dir / name).is_file()),
+        None,
+    )
+    if model_path is None:
         raise FileNotFoundError(
-            f"Neither model_int8.onnx nor model.onnx found in {model_dir}"
+            f"None of {', '.join(ONNX_MODEL_CANDIDATES)} found in {model_dir}"
         )
 
     tok_path = model_dir / "tokenizer.json"
@@ -205,6 +209,83 @@ def _resolve_injection_label_index(id2label: dict[str, str]) -> int:
     return inj_idx
 
 
+def _parse_moatline_config(cfg: dict[str, Any], model_dir: Path) -> tuple[float, int, str]:
+    """Extract calibration temperature, max_length, and model version from config.json."""
+    raw_temp = cfg.get("moatline_temperature")
+    temperature = max(0.05, float(1.0 if raw_temp is None else raw_temp))
+
+    raw_max_len = cfg.get("moatline_max_length")
+    if raw_max_len is not None:
+        max_length = max(1, int(raw_max_len))
+    else:
+        model_type = str(cfg.get("model_type") or "").lower()
+        backbone = str(cfg.get("moatline_backbone") or "").lower()
+        max_length = 2048 if ("modernbert" in model_type or "modernbert" in backbone) else 512
+
+    raw_version = cfg.get("moatline_model_version")
+    model_version = str(raw_version).strip() if raw_version and str(raw_version).strip() else model_dir.name
+    return temperature, max_length, model_version
+
+
+def _build_tokenizer(tok_path: str, max_length: int) -> Any:
+    """Load tokenizer.json and configure truncation safely for both tokenizers v1 and v0."""
+    import tokenizers
+
+    tokenizer = tokenizers.Tokenizer.from_file(tok_path)
+    if hasattr(tokenizer, "enable_truncation"):
+        tokenizer.enable_truncation(max_length=max_length)
+        return tokenizer
+    from tokenizers import Truncation
+
+    tokenizer.truncation = Truncation(max_length=max_length)
+    return tokenizer.compile()
+
+
+def fuse_ml_scores(tfidf_score: float, transformer_score: float | None) -> float:
+    """Calibrated weighted fusion between local TF-IDF and ONNX transformer scores."""
+    if transformer_score is None:
+        return float(tfidf_score)
+    if transformer_score < 0.05 and tfidf_score < 0.70:
+        return min(float(tfidf_score) * 0.5, 0.30)
+    return round(0.35 * float(tfidf_score) + 0.65 * float(transformer_score), 4)
+
+
+def get_active_ml_metadata() -> dict[str, Any]:
+    """Return active local ML model label, calibration temperature, max_length, and ONNX availability."""
+    custom_dir = _resolve_custom_onnx_dir()
+    if custom_dir is None:
+        return {
+            "model_label": "tfidf-fallback",
+            "model_id": "local:tfidf_fallback",
+            "temperature": 1.0,
+            "max_length": 512,
+            "onnx_available": False,
+        }
+
+    try:
+        model_path, _tok_path, cfg_path = _resolve_local_onnx_artifacts(custom_dir)
+        with open(cfg_path, encoding="utf-8") as f:
+            cfg = json.load(f)
+        temperature, max_length, model_version = _parse_moatline_config(cfg, custom_dir)
+        return {
+            "model_label": model_version,
+            "model_id": f"local:{custom_dir}",
+            "model_file": Path(model_path).name,
+            "temperature": temperature,
+            "max_length": max_length,
+            "onnx_available": True,
+        }
+    except (FileNotFoundError, OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        logger.warning("Local ONNX metadata incomplete in %s (%s); reporting tfidf-fallback.", custom_dir, exc)
+        return {
+            "model_label": "tfidf-fallback",
+            "model_id": "local:tfidf_fallback",
+            "temperature": 1.0,
+            "max_length": 512,
+            "onnx_available": False,
+        }
+
+
 def get_active_onnx_model_id() -> str:
     """Return the active local ONNX directory identifier or TF-IDF fallback identifier."""
     custom_dir = _resolve_custom_onnx_dir()
@@ -214,10 +295,9 @@ def get_active_onnx_model_id() -> str:
 
 
 @lru_cache(maxsize=1)
-def _load_deberta_onnx() -> tuple[Any, Any, int, set[str]]:
+def _load_deberta_onnx() -> tuple[Any, Any, int, set[str], float, int, str]:
     """Lazily load the local ONNX transformer session on CPUExecutionProvider (never downloads)."""
     import onnxruntime as ort
-    from tokenizers import Tokenizer, Truncation
 
     custom_dir = _resolve_custom_onnx_dir()
     if custom_dir is None:
@@ -230,22 +310,27 @@ def _load_deberta_onnx() -> tuple[Any, Any, int, set[str]]:
     active_source = f"local:{custom_dir}"
 
     with open(cfg_path, encoding="utf-8") as f:
-        id2label = json.load(f)["id2label"]
-    inj_idx = _resolve_injection_label_index(id2label)
+        cfg = json.load(f)
+    inj_idx = _resolve_injection_label_index(cfg["id2label"])
+    temperature, max_length, model_version = _parse_moatline_config(cfg, custom_dir)
 
-    tokenizer = Tokenizer.from_file(tok_path)
-    tokenizer.truncation = Truncation(max_length=512)
-    compiled_tok = tokenizer.compile()
+    compiled_tok = _build_tokenizer(tok_path, max_length)
 
     session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
     expected_inputs = {inp.name for inp in session.get_inputs()}
-    logger.info("Loaded local ONNX prompt-injection model (%s) on CPUExecutionProvider", active_source)
-    return session, compiled_tok, inj_idx, expected_inputs
+    logger.info(
+        "Loaded local ONNX prompt-injection model (%s, version=%s, T=%.3f, max_len=%d) on CPUExecutionProvider",
+        active_source,
+        model_version,
+        temperature,
+        max_length,
+    )
+    return session, compiled_tok, inj_idx, expected_inputs, temperature, max_length, model_version
 
 
 def _predict_deberta_prob(text: str) -> float:
-    """Tokenize one prompt, run local CPU ONNX inference, and return P(INJECTION)."""
-    session, compiled_tok, inj_idx, expected_inputs = _load_deberta_onnx()
+    """Tokenize one prompt, run local CPU ONNX inference with temperature scaling, and return P(INJECTION)."""
+    session, compiled_tok, inj_idx, expected_inputs, temperature, _max_len, _version = _load_deberta_onnx()
     enc = compiled_tok.encode(text)
     feed = {
         "input_ids": np.array([enc.ids], dtype=np.int64),
@@ -254,7 +339,8 @@ def _predict_deberta_prob(text: str) -> float:
     if "token_type_ids" in expected_inputs:
         feed["token_type_ids"] = np.zeros_like(feed["input_ids"], dtype=np.int64)
     logits = session.run(None, feed)[0][0]
-    return float(_softmax_stable(logits)[inj_idx])
+    scaled_logits = np.asarray(logits, dtype=np.float64) / temperature
+    return float(_softmax_stable(scaled_logits)[inj_idx])
 
 
 def scan_prompt_ml(
@@ -264,7 +350,7 @@ def scan_prompt_ml(
     high_threshold: float = 0.75,
     use_transformer: bool = True,
 ) -> MlScanResult:
-    """Score a prompt using local TF-IDF fast-paths and local mGuard-INT8 CPU ONNX gray-zone cascade."""
+    """Score a prompt using local TF-IDF fast-paths and local CPU ONNX gray-zone cascade."""
     if not text or not text.strip():
         return MlScanResult(
             tfidf_score=0.0,
@@ -282,7 +368,7 @@ def scan_prompt_ml(
         return MlScanResult(
             tfidf_score=p_tfidf,
             deberta_score=None,
-            combined_score=p_tfidf,
+            combined_score=fuse_ml_scores(p_tfidf, None),
             used_transformer=False,
             tier_triggered="tfidf_only",
             latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
@@ -292,7 +378,7 @@ def scan_prompt_ml(
         return MlScanResult(
             tfidf_score=p_tfidf,
             deberta_score=None,
-            combined_score=p_tfidf,
+            combined_score=fuse_ml_scores(p_tfidf, None),
             used_transformer=False,
             tier_triggered="tfidf_fast_allow",
             latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
@@ -302,16 +388,16 @@ def scan_prompt_ml(
         return MlScanResult(
             tfidf_score=p_tfidf,
             deberta_score=None,
-            combined_score=p_tfidf,
+            combined_score=fuse_ml_scores(p_tfidf, None),
             used_transformer=False,
             tier_triggered="tfidf_fast_block",
             latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),
         )
 
-    # Gray zone: invoke local CPU ONNX mGuard-INT8, falling back gracefully to local TF-IDF.
+    # Gray zone: invoke local CPU ONNX transformer, falling back gracefully to local TF-IDF.
     try:
         p_deberta = _predict_deberta_prob(text)
-        combined = 1.0 - (1.0 - p_tfidf) * (1.0 - p_deberta)
+        combined = fuse_ml_scores(p_tfidf, p_deberta)
         return MlScanResult(
             tfidf_score=p_tfidf,
             deberta_score=p_deberta,
@@ -326,7 +412,7 @@ def scan_prompt_ml(
     return MlScanResult(
         tfidf_score=p_tfidf,
         deberta_score=None,
-        combined_score=p_tfidf,
+        combined_score=fuse_ml_scores(p_tfidf, None),
         used_transformer=False,
         tier_triggered="tfidf_fallback",
         latency_ms=round((time.perf_counter() - t0) * 1000.0, 4),

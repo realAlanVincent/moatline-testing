@@ -71,3 +71,31 @@ def test_concurrent_appends_stay_linear(tmp_path: Path):
         result = verify_chain(db)
         assert result.valid is True
         assert result.total_logs == 12
+
+
+def test_tampering_risk_breakdown_breaks_audit_chain(tmp_path: Path):
+    sf = make_session_factory(f"sqlite:///{tmp_path / 'breakdown_tamper.db'}")
+    init_db(sf)
+
+    with sf() as db:
+        entry = append_audit_log(
+            db,
+            user_prompt="show orders",
+            generated_sql="SELECT * FROM orders LIMIT 5",
+            decision="ALLOWED",
+            rule_triggered="NONE",
+            risk_score=12,
+            detection_layer="hybrid_ai",
+            risk_breakdown='{"ml_combined": 0.12, "pii_risk": 0.0}',
+        )
+        assert verify_chain(db).valid is True
+
+        row = db.get(AuditLog, entry.id)
+        assert row is not None
+        row.risk_breakdown = '{"ml_combined": 0.0, "pii_risk": 0.0}'
+        db.commit()
+
+        check = verify_chain(db)
+        assert check.valid is False
+        assert check.broken_id == entry.id
+        assert check.tampered_ids == [entry.id]

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.models import AuditLog
@@ -19,11 +19,6 @@ class AnomalyResult:
     risk_score: float
     level: str
     reason: str
-
-
-def _to_utc(ts: datetime) -> datetime:
-    """Normalize naive SQLite datetimes and aware Postgres datetimes to UTC."""
-    return ts.replace(tzinfo=timezone.utc) if ts.tzinfo is None else ts.astimezone(timezone.utc)
 
 
 def _risk_level(score: float) -> str:
@@ -54,18 +49,21 @@ def evaluate_actor_anomaly(
 
     clean_actor = actor.strip()
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=window_seconds)
+    bind = db.get_bind()
+    query_cutoff = cutoff.replace(tzinfo=None) if (bind is not None and bind.dialect.name == "sqlite") else cutoff
 
-    rows = db.execute(
-        select(AuditLog.timestamp, AuditLog.decision).where(AuditLog.actor == clean_actor)
-    ).all()
+    row = db.execute(
+        select(
+            func.count(AuditLog.id).label("recent_requests"),
+            func.coalesce(func.sum(case((AuditLog.decision == "BLOCKED", 1), else_=0)), 0).label("recent_blocks"),
+        ).where(
+            AuditLog.actor == clean_actor,
+            AuditLog.timestamp >= query_cutoff,
+        )
+    ).one()
 
-    recent_requests = 0
-    recent_blocks = 0
-    for ts, decision in rows:
-        if _to_utc(ts) >= cutoff:
-            recent_requests += 1
-            if decision == "BLOCKED":
-                recent_blocks += 1
+    recent_requests = int(row.recent_requests or 0)
+    recent_blocks = int(row.recent_blocks or 0)
 
     reasons: list[str] = []
     score = 0.0

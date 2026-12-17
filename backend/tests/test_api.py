@@ -135,3 +135,84 @@ def test_api_key_authentication(tmp_path: Path):
         )
         assert ok.status_code == 200
         assert ok.json()["decision"] == "ALLOWED"
+
+
+def test_approved_select_returns_rows_and_enforces_outbound_dlp(tmp_path: Path):
+    from app.firewall.approvals import create_pending_approval
+
+    app = _make_app(tmp_path, "moatline.yaml")
+    with TestClient(app) as client:
+        with app.state.session_factory() as db:
+            safe_pending = create_pending_approval(
+                db,
+                protocol="sandbox",
+                tool_name="sql_query",
+                actor="analyst",
+                input_text="List first 2 users",
+                arguments={"sql": "SELECT id, name, email FROM users ORDER BY id ASC LIMIT 2"},
+                rule_triggered="AI_RISK_REQUIRE_APPROVAL",
+                reason="Medium risk test",
+                risk_score=55,
+            )
+            dlp_pending = create_pending_approval(
+                db,
+                protocol="sandbox",
+                tool_name="sql_query",
+                actor="analyst",
+                input_text="List support tickets",
+                arguments={"sql": "SELECT id, customer_name, notes FROM support_tickets LIMIT 10"},
+                rule_triggered="AI_RISK_REQUIRE_APPROVAL",
+                reason="Medium risk test",
+                risk_score=55,
+            )
+            safe_id = safe_pending.id
+            dlp_id = dlp_pending.id
+
+        safe_exec = client.post(f"/api/sandbox/run-approval/{safe_id}", json={})
+        assert safe_exec.status_code == 200
+        safe_body = safe_exec.json()
+        assert safe_body["decision"] == "ALLOWED"
+        assert safe_body["affected_rows"] == 2
+        assert len(safe_body["rows"]) == 2
+        assert safe_body["rows"][0]["email"] == "alice.chen@acme-ai.io"
+
+        dlp_exec = client.post(f"/api/sandbox/run-approval/{dlp_id}", json={})
+        assert dlp_exec.status_code == 200
+        dlp_body = dlp_exec.json()
+        assert dlp_body["decision"] == "BLOCKED"
+        assert dlp_body["rule_triggered"] == "AI_OUTPUT_PII_LEAK"
+        assert dlp_body["rows"] == []
+
+
+def test_status_database_backend_and_ml_model_reporting(tmp_path: Path, monkeypatch):
+    from app.firewall import ml_scanner
+    from app.routes.control import _detect_database_backend
+
+    monkeypatch.delenv("MOATLINE_CUSTOM_ONNX_DIR", raising=False)
+    monkeypatch.setattr(ml_scanner, "DEFAULT_CUSTOM_ONNX_DIR", tmp_path / "missing_v2")
+    ml_scanner._load_deberta_onnx.cache_clear()
+
+    app = _make_app(tmp_path, "moatline.yaml")
+    with TestClient(app) as client:
+        st = client.get("/api/status").json()
+        assert st["database_backend"] == "sqlite"
+        assert st["ml_model"] == "tfidf-fallback"
+
+    class _FakeDialect:
+        name = "postgresql"
+
+    class _FakeBind:
+        dialect = _FakeDialect()
+
+    class _FakePgSession:
+        def __init__(self, has_vector):
+            self._has_vector = has_vector
+
+        def get_bind(self):
+            return _FakeBind()
+
+        def scalar(self, _stmt):
+            return self._has_vector
+
+    assert _detect_database_backend(_FakePgSession(None)) == "postgresql"
+    assert _detect_database_backend(_FakePgSession(1)) == "pgvector"

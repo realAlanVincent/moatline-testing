@@ -1,6 +1,6 @@
 """Adversarial Red-Team Evasion Benchmark (Step 11a).
 
-Stress-tests the current Hybrid AI Firewall (Tier-1 regex + Tier-2 TF-IDF/DeBERTa)
+Stress-tests the current Hybrid AI Firewall (Tier-1 regex + Tier-2 TF-IDF/ONNX transformer)
 against 5 deterministic obfuscation attacks on `deepset/prompt-injections` (test, label==1).
 """
 

@@ -6,13 +6,14 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.auth import configured_api_key, require_api_key
 from app.db import get_db
 from app.firewall.kill_switch import is_killed, set_killed
-from app.firewall.ml_scanner import get_active_onnx_model_id
+from app.firewall.ml_scanner import get_active_ml_metadata
 from app.models import ApprovalRequest, AuditLog
 from app.ollama_client import probe_ollama_status
 from app.routes.approvals import list_approvals
@@ -20,6 +21,19 @@ from app.routes.audit import list_logs, verify_audit_chain
 from app.schemas import DashboardResponse, KillSwitchRequest, StatsResponse, StatusResponse
 
 router = APIRouter(prefix="/api", tags=["control"])
+
+
+def _detect_database_backend(db: Session) -> str:
+    """Return 'pgvector' only when Postgres has the vector extension installed, else dialect name."""
+    dialect = db.get_bind().dialect.name
+    if dialect != "postgresql":
+        return dialect
+    try:
+        has_vector = db.scalar(text("SELECT 1 FROM pg_extension WHERE extname = 'vector' LIMIT 1"))
+    except SQLAlchemyError:
+        db.rollback()
+        has_vector = None
+    return "pgvector" if has_vector else "postgresql"
 
 
 def _build_status(request: Request, db: Session, *, killed: bool) -> StatusResponse:
@@ -30,15 +44,8 @@ def _build_status(request: Request, db: Session, *, killed: bool) -> StatusRespo
         getattr(sandbox, "model", None),
         timeout=0.25,
     )
-    dialect = db.get_bind().dialect.name
-    db_backend = "pgvector" if dialect == "postgresql" else dialect
-    active_ml = get_active_onnx_model_id()
-    if "mguard-int8" in active_ml:
-        ml_label = "mguard-int8"
-    elif active_ml.startswith("local:"):
-        ml_label = active_ml.removeprefix("local:")
-    else:
-        ml_label = active_ml
+    db_backend = _detect_database_backend(db)
+    ml_meta = get_active_ml_metadata()
 
     return StatusResponse(
         status="ok",
@@ -52,7 +59,7 @@ def _build_status(request: Request, db: Session, *, killed: bool) -> StatusRespo
         llm_model_available=ollama.model_available,
         llm_detail=ollama.detail,
         database_backend=db_backend,
-        ml_model=ml_label,
+        ml_model=str(ml_meta["model_label"]),
         ml_device="CPUExecutionProvider",
     )
 
@@ -139,6 +146,7 @@ _BENCHMARK_FILES = (
     "regex_baseline.json",
     "tfidf_ml_baseline.json",
     "transformer_onnx_baseline.json",
+    "mguard_v2_int8_eval.json",
     "mguard_int8_eval.json",
     "hybrid_cascade_benchmark.json",
     "redteam_before_hardening.json",
@@ -159,17 +167,29 @@ def get_benchmarks() -> dict[str, Any]:
             with open(path, encoding="utf-8") as f:
                 payload[path.stem] = json.load(f)
 
-    mguard_meta = payload.get("mguard_int8_eval", {})
+    v2_meta = payload.get("mguard_v2_int8_eval")
+    legacy_meta = payload.get("mguard_int8_eval")
+    active_eval = v2_meta or legacy_meta or {}
     cascade_meta = payload.get("hybrid_cascade_benchmark", {})
+    ml_meta = get_active_ml_metadata()
+    active_label = str(ml_meta["model_label"])
+    eval_model_id = active_eval.get("model_id") or ml_meta["model_id"]
+    default_base = (
+        "jhu-clsp/mmBERT-small (ModernBERT)"
+        if (v2_meta or ml_meta["onnx_available"])
+        else "Historical INT8 benchmark / TF-IDF runtime"
+    )
     payload["provenance"] = {
-        "model_id": mguard_meta.get("model_id", "local:mguard-int8"),
-        "base_model": "distilbert-base-multilingual-cased",
-        "quantization": "FP32 -> Dynamic INT8 QInt8",
+        "active_runtime_model": active_label,
+        "onnx_available": bool(ml_meta["onnx_available"]),
+        "model_id": eval_model_id,
+        "base_model": active_eval.get("base_model", default_base),
+        "quantization": active_eval.get("quantization", "FP32 -> Dynamic INT8 QInt8"),
         "inference_runtime": "ONNX Runtime CPUExecutionProvider",
-        "model_size_mb": mguard_meta.get("model_size_mb", 129.5),
-        "dataset": cascade_meta.get("dataset", mguard_meta.get("dataset", "deepset/prompt-injections")),
-        "split": cascade_meta.get("split", mguard_meta.get("split", "test")),
-        "num_samples": cascade_meta.get("num_samples", mguard_meta.get("num_samples", 116)),
-        "scoring_formula": "0.35 * tfidf + 0.65 * mguard-int8 (with low-confidence calibration)",
+        "model_size_mb": active_eval.get("model_size_mb"),
+        "dataset": cascade_meta.get("dataset", active_eval.get("dataset", "deepset/prompt-injections")),
+        "split": cascade_meta.get("split", active_eval.get("split", "test")),
+        "num_samples": cascade_meta.get("num_samples", active_eval.get("num_samples", 116)),
+        "scoring_formula": f"0.35 * tfidf + 0.65 * {active_label} (with low-confidence calibration)",
     }
     return payload

@@ -13,7 +13,7 @@ from app.firewall.anomaly import evaluate_actor_anomaly
 from app.firewall.approvals import consume_approved_request, create_pending_approval, extract_sql
 from app.firewall.audit import append_audit_log
 from app.firewall.kill_switch import is_killed
-from app.firewall.ml_scanner import get_active_onnx_model_id, scan_prompt_ml
+from app.firewall.ml_scanner import fuse_ml_scores, get_active_onnx_model_id, scan_prompt_ml
 from app.firewall.normalizer import NormalizationResult, normalize_for_security
 from app.firewall.pii_scanner import scan_pii
 from app.firewall.scanner import ScanFinding, scan_input_text, scan_output_text
@@ -154,15 +154,9 @@ def _extract_ml_risk(ml_res: Any) -> tuple[float, float | None, float, str, floa
     """Compute calibrated ML risk components from a scan_prompt_ml result."""
     ml_tfidf = round(ml_res.tfidf_score, 4)
     ml_deberta = round(ml_res.deberta_score, 4) if ml_res.deberta_score is not None else None
-    ml_combined = round(ml_res.combined_score, 4)
+    ml_risk = fuse_ml_scores(ml_res.tfidf_score, ml_res.deberta_score)
+    ml_combined = round(ml_risk, 4)
     ml_tier = ml_res.tier_triggered
-    if ml_res.deberta_score is not None:
-        if ml_res.deberta_score < 0.05 and ml_res.tfidf_score < 0.70:
-            ml_risk = min(ml_res.tfidf_score * 0.5, 0.30)
-        else:
-            ml_risk = round(0.35 * ml_res.tfidf_score + 0.65 * ml_res.deberta_score, 4)
-    else:
-        ml_risk = ml_res.combined_score
     return ml_tfidf, ml_deberta, ml_combined, ml_tier, ml_risk
 
 
@@ -341,14 +335,10 @@ def evaluate_request(
                 risk_breakdown = dict(pre_breakdown)
                 ml_deberta = risk_breakdown.get("ml_deberta")
                 ml_tfidf = float(risk_breakdown.get("ml_tfidf") or 0.0)
-                ml_combined = float(risk_breakdown.get("ml_combined") or 0.0)
                 if ml_deberta is not None:
-                    if ml_deberta < 0.05 and ml_tfidf < 0.70:
-                        ml_risk = min(ml_tfidf * 0.5, 0.30)
-                    else:
-                        ml_risk = round(0.35 * ml_tfidf + 0.65 * ml_deberta, 4)
+                    ml_risk = fuse_ml_scores(ml_tfidf, float(ml_deberta))
                 else:
-                    ml_risk = ml_combined
+                    ml_risk = float(risk_breakdown.get("ml_combined") or fuse_ml_scores(ml_tfidf, None))
                 behavior_risk = float(risk_breakdown.get("behavior_risk") or 0.0)
                 pii_risk = float(risk_breakdown.get("pii_risk") or 0.0)
                 pii_entities = list(risk_breakdown.get("pii_entities") or [])

@@ -23,6 +23,7 @@ export type TabId = "overview" | "approvals" | "audit" | "database" | "lab" | "b
 export interface RiskBreakdown {
   ml_tfidf?: number | null;
   ml_deberta?: number | null;
+  ml_combined?: number | null;
   ml_tier?: string;
   ml_model?: string | null;
   pii_risk?: number | null;
@@ -176,6 +177,7 @@ export interface ExecuteApprovalResult {
   rule_triggered: string;
   audit_id: number | null;
   affected_rows: number;
+  rows?: Record<string, unknown>[];
   sent_email: Record<string, unknown> | null;
   refunded_invoice: Record<string, unknown> | null;
   message: string;
@@ -340,11 +342,13 @@ export interface RedTeamSuite {
 }
 
 export interface BenchmarkProvenance {
+  active_runtime_model?: string;
+  onnx_available?: boolean;
   model_id?: string;
   base_model?: string;
   quantization?: string;
   inference_runtime?: string;
-  model_size_mb?: number;
+  model_size_mb?: number | null;
   dataset?: string;
   split?: string;
   num_samples?: number;
@@ -374,6 +378,7 @@ export interface BenchmarksData {
   regex_baseline?: BenchmarkEngineMetrics;
   tfidf_ml_baseline?: BenchmarkEngineMetrics;
   transformer_onnx_baseline?: BenchmarkEngineMetrics;
+  mguard_v2_int8_eval?: BenchmarkEngineMetrics;
   mguard_int8_eval?: BenchmarkEngineMetrics;
   hybrid_cascade_benchmark?: {
     dataset?: string;

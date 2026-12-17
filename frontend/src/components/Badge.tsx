@@ -114,8 +114,12 @@ export function RiskMeter({ score = 0, breakdown = null, compact = false }: Risk
     typeof bd.ml_model === "string" && bd.ml_model.startsWith("local:")
       ? bd.ml_model.includes("tfidf")
         ? "TF-IDF"
-        : "mGuard INT8"
-      : "mGuard INT8";
+        : bd.ml_model.includes("v2")
+        ? "mGuard v2"
+        : "ONNX Transformer"
+      : typeof bd.ml_model === "string" && bd.ml_model
+      ? bd.ml_model
+      : "ONNX Transformer";
   const piiEntities = Array.isArray(bd.pii_entities) ? bd.pii_entities : [];
   const recentBlocks = Number(bd.recent_blocks ?? 0);
 

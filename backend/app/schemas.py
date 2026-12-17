@@ -78,7 +78,7 @@ class StatusResponse(BaseModel):
     llm_model_available: bool = False
     llm_detail: str | None = None
     database_backend: str = "sqlite"
-    ml_model: str = "mguard-int8"
+    ml_model: str = "tfidf-fallback"
     ml_device: str = "CPUExecutionProvider"
 
 
@@ -171,6 +171,7 @@ class ExecuteApprovalResponse(BaseModel):
     rule_triggered: str
     audit_id: int | None = None
     affected_rows: int = 0
+    rows: list[dict[str, Any]] = Field(default_factory=list)
     sent_email: dict[str, Any] | None = None
     refunded_invoice: dict[str, Any] | None = None
     message: str

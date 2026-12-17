@@ -39,6 +39,7 @@ def compute_row_hash(
     actor: str | None, user_prompt: str, generated_sql: str, request_payload: str,
     decision: str, rule_triggered: str, latency_ms: float,
     risk_score: int = 0, detection_layer: str = "deterministic",
+    risk_breakdown: str = "{}",
 ) -> str:
     """Compute SHA-256(prev_hash + all audit fields) so any edit invalidates the hash."""
     payload = {
@@ -47,6 +48,7 @@ def compute_row_hash(
         "generated_sql": generated_sql, "request_payload": request_payload,
         "decision": decision, "rule_triggered": rule_triggered,
         "risk_score": int(risk_score), "detection_layer": detection_layer,
+        "risk_breakdown": str(risk_breakdown if risk_breakdown is not None else "{}"),
         "latency_ms": round(float(latency_ms), 4),
     }
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
@@ -77,6 +79,7 @@ def append_audit_log(
                 request_payload=request_payload, decision=decision,
                 rule_triggered=rule_triggered, latency_ms=rounded_ms,
                 risk_score=normalized_risk, detection_layer=detection_layer,
+                risk_breakdown=risk_breakdown,
             )
             entry = AuditLog(
                 timestamp=ts, protocol=protocol, tool_name=tool_name, actor=actor,
@@ -112,6 +115,7 @@ def verify_chain(db: Session) -> ChainVerification:
             generated_sql=row.generated_sql, request_payload=row.request_payload,
             decision=row.decision, rule_triggered=row.rule_triggered, latency_ms=row.latency_ms,
             risk_score=row.risk_score, detection_layer=row.detection_layer,
+            risk_breakdown=row.risk_breakdown,
         )
         if row.prev_hash != expected_prev or row.curr_hash != expected_curr:
             tampered_ids.append(row.id)

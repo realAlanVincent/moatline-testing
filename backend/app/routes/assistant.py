@@ -6,7 +6,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 import httpx
+import sqlglot
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlglot import exp
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -225,6 +227,15 @@ def run_nl_query(payload: QueryRequest, request: Request, db: Session = Depends(
     )
 
 
+def _is_read_query(sql: str, dialect: str = "postgres") -> bool:
+    """Return True when sql parses to a single read-only Query AST."""
+    try:
+        stmts = [s for s in sqlglot.parse(sql, read=dialect) if s is not None]
+    except sqlglot.errors.ParseError:
+        return False
+    return len(stmts) == 1 and isinstance(stmts[0], exp.Query)
+
+
 @router.post("/api/sandbox/run-approval/{approval_id}", response_model=ExecuteApprovalResponse)
 def approve_and_execute(approval_id: int, request: Request, db: Session = Depends(get_db)) -> ExecuteApprovalResponse:
     """Approve (if PENDING), consume the single-use HITL grant, and execute SQL or save the sent email."""
@@ -245,13 +256,14 @@ def approve_and_execute(approval_id: int, request: Request, db: Session = Depend
             risk_score=row.risk_score, detection_layer="hitl_review", risk_breakdown=row.risk_breakdown or "{}",
         )
 
+    policy = request.app.state.policy
     args = json.loads(row.request_payload or "{}") if row.request_payload else ({"sql": row.generated_sql} if row.generated_sql else {})
-    verdict = evaluate_request(db, request.app.state.policy, ToolCallInput(row.tool_name, args, row.protocol, row.user_prompt, row.actor, approval_id=row.id))
+    verdict = evaluate_request(db, policy, ToolCallInput(row.tool_name, args, row.protocol, row.user_prompt, row.actor, approval_id=row.id))
     if verdict.decision != "ALLOWED":
         db.refresh(row)
         return ExecuteApprovalResponse(approval=row, decision=verdict.decision, rule_triggered=verdict.rule_triggered, audit_id=verdict.audit_id, message=verdict.reason)
 
-    affected, sent_payload, refunded_payload, msg = 0, None, None, "Executed approved action"
+    affected, rows_payload, sent_payload, refunded_payload, msg = 0, [], None, None, "Executed approved action"
     if row.tool_name == "send_email":
         email = EmailMessage(
             recipient=str(args.get("to") or args.get("recipient") or "unknown@example.com"),
@@ -290,14 +302,42 @@ def approve_and_execute(approval_id: int, request: Request, db: Session = Depend
         }
         msg = f"Refunded invoice {inv.invoice_no} (${inv.amount:.2f})"
     elif row.generated_sql.strip():
+        is_read = _is_read_query(row.generated_sql, policy.sql_firewall.dialect)
         try:
             res = db.execute(text(row.generated_sql))
-            db.commit()
+            fetched_rows = [dict(r) for r in res.mappings().all()] if res.returns_rows else []
+            if not is_read:
+                db.commit()
         except SQLAlchemyError as exc:
             db.rollback()
             raise HTTPException(status_code=400, detail=f"SQL execution failed: {exc.orig}") from exc
-        affected = int(res.rowcount or 0)
-        msg = f"SQL executed ({affected} row(s) affected)"
+
+        if res.returns_rows or is_read:
+            out_req = ToolCallInput(row.tool_name, args, row.protocol, row.user_prompt, row.actor)
+            out_verdict = scan_outbound_output(
+                db,
+                policy,
+                json.dumps(fetched_rows, default=str),
+                req=out_req,
+                record_audit=False,
+            )
+            if out_verdict.decision != "ALLOWED":
+                audited = record_verdict_audit(db, out_req, out_verdict)
+                db.refresh(row)
+                return ExecuteApprovalResponse(
+                    approval=row,
+                    decision=audited.decision,
+                    rule_triggered=audited.rule_triggered,
+                    audit_id=audited.audit_id,
+                    rows=[],
+                    message=audited.reason,
+                )
+            rows_payload = fetched_rows
+            affected = len(fetched_rows)
+            msg = f"SQL executed ({affected} row(s) returned)"
+        else:
+            affected = int(res.rowcount or 0)
+            msg = f"SQL executed ({affected} row(s) affected)"
 
     db.refresh(row)
     return ExecuteApprovalResponse(
@@ -306,6 +346,7 @@ def approve_and_execute(approval_id: int, request: Request, db: Session = Depend
         rule_triggered=verdict.rule_triggered,
         audit_id=verdict.audit_id,
         affected_rows=affected,
+        rows=rows_payload,
         sent_email=sent_payload,
         refunded_invoice=refunded_payload,
         message=msg,

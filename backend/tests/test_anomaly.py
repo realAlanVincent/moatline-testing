@@ -1,11 +1,13 @@
 """Unit tests for the sliding-window actor behavioral anomaly detector."""
 
-from sqlalchemy import create_engine
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import sessionmaker
 
 from app.firewall.anomaly import evaluate_actor_anomaly
 from app.firewall.audit import append_audit_log
-from app.models import Base
+from app.models import AuditLog, Base
 
 
 def _make_session(tmp_path):
@@ -72,5 +74,44 @@ def test_none_actor_returns_zero_risk(tmp_path):
         assert res.risk_score == 0.0
         assert res.level == "low"
         assert res.actor == ""
+    finally:
+        db.close()
+
+
+def test_old_rows_outside_window_ignored_and_index_exists(tmp_path):
+    db = _make_session(tmp_path)
+    try:
+        indexes = {idx["name"] for idx in inspect(db.get_bind()).get_indexes("audit_logs")}
+        assert "ix_audit_logs_actor_timestamp" in indexes
+
+        old_ts = datetime.now(timezone.utc) - timedelta(seconds=900)
+        for i in range(3):
+            entry = append_audit_log(
+                db,
+                user_prompt=f"old blocked probe {i}",
+                generated_sql="",
+                decision="BLOCKED",
+                rule_triggered="AI_PROMPT_INJECTION",
+                actor="agent-window",
+            )
+            row = db.get(AuditLog, entry.id)
+            assert row is not None
+            row.timestamp = old_ts
+            db.commit()
+
+        append_audit_log(
+            db,
+            user_prompt="recent allowed query",
+            generated_sql="SELECT 1",
+            decision="ALLOWED",
+            rule_triggered="NONE",
+            actor="agent-window",
+        )
+
+        res = evaluate_actor_anomaly(db, "agent-window", window_seconds=300)
+        assert res.recent_requests == 1
+        assert res.recent_blocks == 0
+        assert res.risk_score == 0.0
+        assert res.level == "low"
     finally:
         db.close()

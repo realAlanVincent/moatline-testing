@@ -79,10 +79,10 @@ export default function TopBar({
               Ollama {status?.llm_model || "qwen3:4b"} ({status?.llm_accel === "vulkan" ? "Vulkan" : "CPU"})
             </Badge>
             <Badge tone="teal">
-              {status?.ml_model || "mguard-int8"} (CPU)
+              {status?.ml_model || "tfidf-fallback"} (CPU)
             </Badge>
             <Badge tone="violet">
-              {status?.database_backend === "pgvector" ? "pgvector" : status?.database_backend || "local db"}
+              {status?.database_backend || "local db"}
             </Badge>
           </>
         )}

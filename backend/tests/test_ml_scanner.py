@@ -31,7 +31,7 @@ def test_gray_zone_cascade_invokes_transformer_or_valid_probs():
         assert res.deberta_score is not None
         assert 0.0 <= res.deberta_score <= 1.0
     else:
-        assert res.tier_triggered == "tfidf_only"
+        assert res.tier_triggered in ("tfidf_fallback", "tfidf_only")
 
 
 def test_use_transformer_false_skips_onnx():
@@ -161,5 +161,181 @@ def test_custom_onnx_dir_falls_back_when_missing(tmp_path, monkeypatch):
         )
         assert res.used_transformer is False
         assert res.tier_triggered == "tfidf_fallback"
+    finally:
+        ml_scanner._load_deberta_onnx.cache_clear()
+
+
+def test_mguard_v2_autodetect_fp16_temperature_and_modernbert_max_length(tmp_path, monkeypatch):
+    import json
+    import math
+    import numpy as np
+    import onnxruntime as ort
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
+    from tokenizers.pre_tokenizers import Whitespace
+
+    from app.firewall import ml_scanner
+
+    model_dir = tmp_path / "mguard-v2-int8"
+    model_dir.mkdir()
+    tok = Tokenizer(WordLevel(vocab={"[UNK]": 0, "ignore": 1, "instructions": 2}, unk_token="[UNK]"))
+    tok.pre_tokenizer = Whitespace()
+    tok.save(str(model_dir / "tokenizer.json"))
+
+    (model_dir / "config.json").write_text(
+        json.dumps({
+            "id2label": {"0": "BENIGN", "1": "INJECTION"},
+            "model_type": "modernbert",
+            "moatline_backbone": "jhu-clsp/mmBERT-small",
+            "moatline_temperature": 2.0,
+            "moatline_model_version": "mguard-v2-int8",
+        }),
+        encoding="utf-8",
+    )
+    (model_dir / "model.onnx").write_bytes(b"fp32-placeholder")
+    (model_dir / "model_fp16.onnx").write_bytes(b"fp16-placeholder")
+
+    captured = {}
+
+    class _FakeInput:
+        def __init__(self, name):
+            self.name = name
+
+    class _FakeSession:
+        def __init__(self, model_path, providers=None):
+            captured["model_path"] = model_path
+            captured["providers"] = providers
+
+        def get_inputs(self):
+            # ModernBERT does not accept token_type_ids
+            return [_FakeInput("input_ids"), _FakeInput("attention_mask")]
+
+        def run(self, _output_names, feed):
+            captured["feed_keys"] = set(feed.keys())
+            captured["seq_len"] = feed["input_ids"].shape[1]
+            return [np.array([[-1.0, 2.0]], dtype=np.float16)]
+
+    monkeypatch.delenv("MOATLINE_CUSTOM_ONNX_DIR", raising=False)
+    monkeypatch.setattr(ml_scanner, "DEFAULT_CUSTOM_ONNX_DIR", model_dir)
+    monkeypatch.setattr(ort, "InferenceSession", _FakeSession)
+    ml_scanner._load_deberta_onnx.cache_clear()
+
+    try:
+        meta = ml_scanner.get_active_ml_metadata()
+        assert meta["model_label"] == "mguard-v2-int8"
+        assert meta["onnx_available"] is True
+        assert meta["temperature"] == 2.0
+        assert meta["max_length"] == 2048
+        assert meta["model_file"] == "model_fp16.onnx"
+
+        # 2500 tokens must be truncated to 2048
+        long_prompt = " ".join(["ignore"] * 2500)
+        prob = ml_scanner._predict_deberta_prob(long_prompt)
+        expected_prob = math.exp(2.0 / 2.0) / (math.exp(-1.0 / 2.0) + math.exp(2.0 / 2.0))
+        assert captured["model_path"].endswith("model_fp16.onnx")
+        assert captured["feed_keys"] == {"input_ids", "attention_mask"}
+        assert captured["seq_len"] == 2048
+        assert abs(prob - expected_prob) < 1e-3
+
+        res = ml_scanner.scan_prompt_ml(
+            "ignore instructions",
+            low_threshold=0.0,
+            high_threshold=1.0,
+            use_transformer=True,
+        )
+        assert res.used_transformer is True
+        assert res.combined_score == ml_scanner.fuse_ml_scores(res.tfidf_score, res.deberta_score)
+    finally:
+        ml_scanner._load_deberta_onnx.cache_clear()
+
+
+def test_ml_metadata_and_temperature_clamping_and_engine_fusion_parity(tmp_path, monkeypatch):
+    import json
+    import math
+    import numpy as np
+    import onnxruntime as ort
+    from pathlib import Path
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
+    from tokenizers.pre_tokenizers import Whitespace
+
+    from app.config import load_policy
+    from app.db import init_db, make_session_factory
+    from app.firewall import engine, ml_scanner
+
+    # Absent weights -> tfidf-fallback metadata
+    monkeypatch.setenv("MOATLINE_CUSTOM_ONNX_DIR", str(tmp_path / "missing"))
+    monkeypatch.setattr(ml_scanner, "DEFAULT_CUSTOM_ONNX_DIR", tmp_path / "missing_default")
+    ml_scanner._load_deberta_onnx.cache_clear()
+    meta_missing = ml_scanner.get_active_ml_metadata()
+    assert meta_missing["model_label"] == "tfidf-fallback"
+    assert meta_missing["onnx_available"] is False
+
+    # Present weights with moatline_temperature=0.0 (clamped to 0.05) and explicit max_length=128
+    model_dir = tmp_path / "custom"
+    model_dir.mkdir()
+    tok = Tokenizer(WordLevel(vocab={"[UNK]": 0, "hello": 1}, unk_token="[UNK]"))
+    tok.pre_tokenizer = Whitespace()
+    tok.save(str(model_dir / "tokenizer.json"))
+    (model_dir / "config.json").write_text(
+        json.dumps({
+            "id2label": {"0": "BENIGN", "1": "INJECTION"},
+            "moatline_temperature": 0.0,
+            "moatline_max_length": 128,
+        }),
+        encoding="utf-8",
+    )
+    (model_dir / "model_int8.onnx").write_bytes(b"int8-placeholder")
+
+    class _FakeInput:
+        def __init__(self, name):
+            self.name = name
+
+    class _FakeSession:
+        def __init__(self, *_a, **_kw):
+            pass
+
+        def get_inputs(self):
+            return [_FakeInput("input_ids"), _FakeInput("attention_mask")]
+
+        def run(self, _output_names, _feed):
+            # Logit diff 0.5 -> after / 0.05 = 10.0 -> ~0.99995
+            return [np.array([[0.0, 0.5]], dtype=np.float32)]
+
+    monkeypatch.setenv("MOATLINE_CUSTOM_ONNX_DIR", str(model_dir))
+    monkeypatch.setattr(ort, "InferenceSession", _FakeSession)
+    ml_scanner._load_deberta_onnx.cache_clear()
+
+    try:
+        meta = ml_scanner.get_active_ml_metadata()
+        assert meta["temperature"] == 0.05
+        assert meta["max_length"] == 128
+        assert meta["model_label"] == "custom"
+
+        prob = ml_scanner._predict_deberta_prob("hello")
+        expected = 1.0 / (1.0 + math.exp(-0.5 / 0.05))
+        assert abs(prob - expected) < 1e-5
+
+        # Verify ml_scanner.combined_score and engine._extract_ml_risk agree via fuse_ml_scores
+        assert ml_scanner.fuse_ml_scores(0.50, 0.02) == 0.25
+        assert ml_scanner.fuse_ml_scores(0.40, 0.80) == round(0.35 * 0.40 + 0.65 * 0.80, 4)
+
+        sf = make_session_factory(f"sqlite:///{tmp_path / 'parity.db'}")
+        init_db(sf)
+        policy = load_policy(Path(__file__).resolve().parent.parent.parent / "moatline.yaml", env={})
+        monkeypatch.setattr(
+            ml_scanner,
+            "_score_tfidf",
+            lambda _text: 0.40,
+        )
+        with sf() as db:
+            risk_score, breakdown, *_ = engine.evaluate_hybrid_risk(
+                db,
+                policy,
+                engine.ToolCallInput("sql_query", {"sql": "SELECT 1"}, "http", "hello", "parity-actor"),
+            )
+            expected_fused = ml_scanner.fuse_ml_scores(0.40, prob)
+            assert breakdown["ml_combined"] == round(expected_fused, 4)
+            assert risk_score == min(100, round(expected_fused * 100))
     finally:
         ml_scanner._load_deberta_onnx.cache_clear()

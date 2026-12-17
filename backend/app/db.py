@@ -227,6 +227,17 @@ def _ensure_missing_columns(db: Session) -> None:
                 db.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_ddl}"))
                 altered = True
 
+    if "audit_logs" in existing_tables:
+        existing_indexes = {idx.get("name") for idx in inspector.get_indexes("audit_logs")}
+        if "ix_audit_logs_actor_timestamp" not in existing_indexes:
+            db.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_audit_logs_actor_timestamp "
+                    "ON audit_logs (actor, timestamp)"
+                )
+            )
+            altered = True
+
     if altered:
         db.commit()
 

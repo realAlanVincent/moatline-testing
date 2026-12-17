@@ -78,6 +78,7 @@ def tamper_audit_log(payload: SandboxTamperRequest, db: Session = Depends(get_db
         generated_sql=entry.generated_sql, request_payload=entry.request_payload,
         decision=entry.decision, rule_triggered=entry.rule_triggered, latency_ms=entry.latency_ms,
         risk_score=entry.risk_score, detection_layer=entry.detection_layer,
+        risk_breakdown=entry.risk_breakdown,
     )
     if entry.curr_hash != expected_curr:
         raise HTTPException(status_code=409, detail=f"Audit row #{entry.id} is already tampered; reset DB to restore.")

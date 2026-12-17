@@ -80,6 +80,9 @@ export default function AiAssistant({ onComplete, onNotify, onViewDatabase }: Ai
     try {
       const res = await runSandboxApproval(result.approval_id);
       setExecInfo({ ok: res.decision === "ALLOWED", message: res.message, sentEmail: res.sent_email });
+      if (res.rows && res.rows.length > 0) {
+        setResult((prev) => (prev ? { ...prev, rows: res.rows ?? [] } : prev));
+      }
       setRunId((n) => n + 1);
       onNotify(res.message, res.decision === "ALLOWED" ? "emerald" : "crimson");
       await onComplete();
