@@ -18,11 +18,10 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 
 ---
 
-## Backend (`backend/app/` & `api/`)
+## Backend (`backend/app/`)
 
 | File | Responsibility |
 | --- | --- |
-| `api/index.py` | Vercel Python serverless entrypoint exporting the FastAPI `app` from `backend/app/main.py`. |
 | `backend/app/__init__.py` | Marks `app` as a Python package. |
 | `backend/app/main.py` | Creates the FastAPI app, attaches CORS middleware, mounts all routers, optionally serves static SPA (`MOATLINE_STATIC_DIR`), and initializes the DB on startup. |
 | `backend/app/config.py` | Loads environment settings (`.env` / env vars) and parses/validates `moatline.yaml`. |
@@ -47,7 +46,7 @@ A 1-page plain-English guide to every source file in `backend/app/`, `api/`, and
 | `backend/app/routes/audit.py` | Serves filtered `/api/logs` queries and full chain verification at `/api/audit/verify`. |
 | `backend/app/routes/approvals.py` | Lists `/api/approvals` and handles operator `/approve` and `/deny` actions logged to the audit chain. |
 | `backend/app/routes/sandbox.py` | Exposes `/api/sandbox/data` (users, orders, emails) and `/api/sandbox/{seed,tamper,reset}` lifecycle routes. |
-| `backend/app/routes/assistant.py` | Serves `/api/query` (Groq SQL + `send_email`) and `/api/sandbox/run-approval/{id}` (1-click approve & execute). |
+| `backend/app/routes/assistant.py` | Serves `/api/query` (local Ollama SQL + `send_email`) and `/api/sandbox/run-approval/{id}` (1-click approve & execute). |
 
 ---
 

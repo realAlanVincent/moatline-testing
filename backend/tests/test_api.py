@@ -23,7 +23,6 @@ def test_policy_redaction_and_default_tool_deny(tmp_path: Path):
     app = _make_app(tmp_path, "moatline.yaml")
     with TestClient(app) as client:
         policy_json = client.get("/api/policy").json()
-        assert "groq_api_key" not in policy_json.get("sandbox", {})
         assert "ollama_base_url" in policy_json.get("sandbox", {})
         assert "database_url" not in policy_json.get("sandbox", {})
 
